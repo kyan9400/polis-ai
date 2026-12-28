@@ -1,0 +1,19 @@
+digraph G {graph [bgcolor="white",nodesep=.24,ranksep=.42,pad=.12]; node [shape=box,style="filled,rounded",fillcolor="#E2F2EE",color="#47827A",fontname="Arial",fontsize=16,margin=".16,.10"]; edge [color="#496075",fontcolor="#304961",fontname="Arial",fontsize=13,arrowsize=.75,arrowhead=normal];
+0 [label="Браузер\nИнтерфейс Next.js"];
+1 [label="FastAPI\nКоманды и чтение",fillcolor="#126459",fontcolor=white];
+2 [label="PostgreSQL + pgvector\nДела и поиск"];
+3 [label="MinIO\nВерсии файлов"];
+4 [label="Redis\nЛимиты"];
+5 [label="Обработчик Python\nРаспознавание и сверка"];
+6 [label="Издатель\nСобытия из БД"];
+7 [label="Kafka\nПоток событий"];
+0->1 [label="HTTPS"];
+1->2 [label="SQL"];
+1->3 [label="Объекты"];
+1->4 [label="Счётчики"];
+2->6 [label="Журнал"];
+6->7 [label="Публикация"];
+7->5 [label="Сигнал"];
+5->2 [label="Результат",constraint=false];
+5->3 [label="Чтение",constraint=false];
+}

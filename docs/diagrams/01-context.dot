@@ -1,0 +1,13 @@
+digraph G {graph [bgcolor="white",nodesep=.24,ranksep=.42,pad=.12]; node [shape=box,style="filled,rounded",fillcolor="#E2F2EE",color="#47827A",fontname="Arial",fontsize=16,margin=".16,.10"]; edge [color="#496075",fontcolor="#304961",fontname="Arial",fontsize=13,arrowsize=.75,arrowhead=normal];
+0 [label="Оператор"];
+1 [label="Специалист и эксперт"];
+2 [label="Руководитель"];
+3 [label="Полис\nПроверка документов",fillcolor="#126459",fontcolor=white];
+4 [label="Учебная система клиента"];
+5 [label="Поддержка"];
+0->3 [label="Файлы"];
+1->3 [label="Решения"];
+2->3 [label="Очередь"];
+3->4 [label="Статус по API"];
+3->5 [label="Оповещения"];
+}
