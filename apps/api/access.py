@@ -327,39 +327,58 @@ def detail(number: str, user: User) -> Row:
 
 class Registration(Input):
     name: str = Field(min_length=2, max_length=48, pattern="^[А-Яа-яЁё -]+$")
-    owner: int = Field(ge=0, le=2)
+    specialist: UUID
     time: str = Field(pattern="^([01][0-9]|2[0-3]):[0-5][0-9]$")
 
 
-@router.post("/claims", summary="Зарегистрировать учебное обращение")
-def register(body: Registration, user: User) -> Row:
+@router.post("/claims", summary="Зарегистрировать обращение")
+def register(body: Registration, user: User, request: Request) -> Row:
+    import hashlib
+
+    from apps.api.documents import REQUIRED, person_in_department, record
+
     user.require("operator")
-    assignment = user.db.execute(
-        """SELECT user_id FROM memberships JOIN users ON users.id=user_id
-      WHERE department_id=%s AND active AND enabled AND role='specialist' AND subject=%s""",
-        (
-            user.dep,
-            ["specialist", "second", "third"][body.owner]
-            + ("2" if user.profile["login"].endswith("2") else ""),
-        ),
+    try:
+        key = UUID(request.headers.get("idempotency-key", ""))
+    except ValueError as exc:
+        raise HTTPException(422, "Нужен ключ регистрации Idempotency-Key") from exc
+    fingerprint = hashlib.sha256(body.model_dump_json().encode()).digest()
+    user.db.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (str(key),))
+    prior = user.db.execute(
+        """SELECT r.fingerprint,c.sample,c.revision FROM requests r JOIN claims c ON c.id=r.claim_id
+      WHERE actor=%s AND operation='register' AND key=%s""",
+        (user.uid, key),
     ).fetchone()
-    if not assignment:
-        user.reject(409)
+    if prior:
+        if prior["fingerprint"] != fingerprint:
+            user.reject(409)
+        return dict(prior["sample"], revision=prior["revision"])
+    person = person_in_department(user, body.specialist)
     sample = dict(
-        body.model_dump(),
+        name=body.name.strip(),
+        time=body.time,
         id="ДТП-" + secrets.token_hex(6).upper(),
         day=21,
-        docs=2,
+        docs=0,
+        managed=True,
+        missing=list(REQUIRED),
+        examples=[],
+        assigned=person["login"],
         state=0,
-        date="15.12.2026",
         events=[],
     )
+    if len(sample["name"]) < 2:
+        raise HTTPException(422, "Введите имя заявителя")
     row = user.db.execute(
-        "INSERT INTO claims(department_id,assigned_to,due_at,sample) VALUES(%s,%s,%s,%s) RETURNING id",
-        (user.dep, assignment["user_id"], "2026-12-21 " + body.time + "+03", Jsonb(sample)),
+        "INSERT INTO claims(department_id,assigned_to,due_at,sample) VALUES(%s,%s,%s,%s) RETURNING id,revision",
+        (user.dep, body.specialist, "2026-12-21 " + body.time + "+03", Jsonb(sample)),
     ).fetchone()
     assert row
-    user.log("Регистрация дела", row["id"])
+    user.db.execute(
+        "INSERT INTO requests VALUES(%s,'register',%s,%s,%s,1)",
+        (user.uid, key, fingerprint, row["id"]),
+    )
+    record(user, row, "Регистрация дела", "claim.created")
     return dict(sample, revision=1)
 
 
@@ -375,6 +394,8 @@ def correct(number: str, body: Edit, user: User) -> Row:
     row = find(user, number)
     c: Row = row["sample"]
     text = body.value.strip()
+    if c.get("managed") and body.action != "draft":
+        raise HTTPException(409, "Нужна новая проверка документов")
     if body.action == "edit" and text and c.get("uncertain") and len(text) <= 120:
         title = c["date"] + " → 15.12.2026"
         c.update(date="15.12.2026", uncertain=False, reason=text)
