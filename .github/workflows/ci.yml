@@ -14,6 +14,26 @@ permissions:
   contents: read
 
 jobs:
+  web:
+    name: Интерфейс и сценарии оператора
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - run: npm test
   verify:
     name: Проверка кода и изолированного стенда
     runs-on: ubuntu-latest
@@ -71,7 +91,7 @@ jobs:
         run: docker compose down -v
   release:
     name: Публикация по явному запросу
-    needs: verify
+    needs: [verify, web]
     if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
