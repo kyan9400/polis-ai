@@ -117,7 +117,7 @@ jobs:
           ops=(docker compose -f compose.yaml -f compose.ops.yaml)
           "${ops[@]}" build web
           "${ops[@]}" up -d --no-deps web
-          curl --retry 8 --retry-connrefused --fail http://127.0.0.1:8413/healthz
+          curl --retry 15 --retry-all-errors --retry-delay 1 --max-time 3 --fail http://127.0.0.1:8413/healthz
           "${ops[@]}" run --rm --no-deps -T load
       - name: Восстановление в изолированном контуре
         run: |
