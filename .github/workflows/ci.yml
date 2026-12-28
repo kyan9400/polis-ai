@@ -54,6 +54,7 @@ jobs:
           POLIS_TEST_REVOKE=1 uv run --locked python -m checks.access
           timeout 600 bash -c 'until docker compose exec -T scanner clamdcheck.sh; do sleep 8; done'
           uv run --locked python -m checks.documents
+          uv run --locked python -m checks.recognition
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -66,10 +67,11 @@ jobs:
           npx playwright install --with-deps chromium
           npm run build
           node files.test.mjs
+          node recognition.test.mjs
           POLIS_WRITE_TEST=1 npm test
       - name: Проверка образов на критические уязвимости
         run: |
-          for service in api tools; do
+          for service in api tools worker; do
             docker save -o "$service.tar" "polis-$service:dev"
             docker run --rm -v "$PWD/$service.tar:/scan.tar:ro" anchore/grype:v0.124.0 docker-archive:/scan.tar --fail-on critical
           done
@@ -104,7 +106,7 @@ jobs:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          for service in api tools; do
+          for service in api tools worker; do
             docker load -i "$service.tar"
             target="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/polis-$service:$GITHUB_SHA"
             docker tag "polis-$service:dev" "$target"

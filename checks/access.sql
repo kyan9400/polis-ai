@@ -31,6 +31,10 @@ FROM generate_series(1,2) n;
 DO $$ DECLARE current_claim uuid; BEGIN
  SELECT id INTO current_claim FROM claims WHERE sample->>'id'='ДТП-тест';
  ASSERT (SELECT count(*) FROM versions WHERE claim_id=current_claim)=2;
+ ASSERT EXISTS(SELECT FROM jobs WHERE claim_id=current_claim AND seq=1 AND status='obsolete');
+ ASSERT EXISTS(SELECT FROM jobs WHERE claim_id=current_claim AND seq=2 AND status='pending');
+ ASSERT NOT has_table_privilege('polis.jobs','UPDATE');
+ ASSERT NOT has_table_privilege('polis.fields','INSERT');
  BEGIN
    INSERT INTO versions(claim_id,document_id,seq,object_key,object_version,sha256,bytes,pages,mime,uploaded_by)
    SELECT claim_id,document_id,3,gen_random_uuid(),'demo',sha256,bytes,pages,mime,viewer()
@@ -47,6 +51,7 @@ SET LOCAL polis.actor=:'usr';
 UPDATE claims SET assigned_to=(SELECT id FROM users WHERE subject='second'),revision=revision+1 WHERE id=:'sample';
 SET LOCAL polis.actor=:'specialist';
 DO $$ BEGIN
+ ASSERT NOT EXISTS(SELECT FROM jobs WHERE task LIKE 'ocr:%' AND claim_id NOT IN (SELECT id FROM claims));
  ASSERT NOT EXISTS(SELECT FROM versions JOIN claims ON claim_id=claims.id WHERE sample->>'id'='ДТП-тест');
 END $$;
 DO $$ BEGIN

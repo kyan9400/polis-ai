@@ -70,6 +70,18 @@ try {
         files.versions.unshift({
           kind: "application",
           mime: "image/png",
+          status: "done",
+          detected: "application",
+          methods: ["ocr"],
+          fields: [
+            {
+              name: "event_date",
+              value: "15.12.2026",
+              page: 1,
+              fragment: "Дата ДТП: 15.12.2026",
+              confidence: 0.87,
+            },
+          ],
           bytes: 80,
           seq,
           pages: 1,
@@ -108,6 +120,12 @@ try {
       assert.equal(await page.innerText(".ratio"), "1 из 3");
     }
     await page.click("summary");
+    assert.match(await page.innerText(".attachments"), /87.*Сверить/);
+    await page.waitForSelector("#toast:empty", { state: "attached" });
+    await page.screenshot({
+      path: "screens/recognition" + width + ".png",
+      fullPage: true,
+    });
     const [download] = await Promise.all([
       page.waitForEvent("download"),
       click("download:application:1"),

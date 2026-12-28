@@ -20,22 +20,24 @@ UPDATE claims SET revision=2,state='review' WHERE id=:'cid';
 INSERT INTO checks(claim_id,revision,ruleset_id,complete) VALUES (:'cid',2,:'rid',true);
 INSERT INTO findings(claim_id,revision,code) VALUES (:'cid',2,'нет приложения');
 SET LOCAL polis.actor=:'usr';
-DO $$ BEGIN
+SET LOCAL polis.test_claim=:'cid';
+DO $$ DECLARE test_id uuid := current_setting('polis.test_claim')::uuid; BEGIN
  BEGIN
-  UPDATE claims SET revision=3,state='ready';
+  UPDATE claims SET revision=3,state='ready' WHERE id=test_id;
   RAISE EXCEPTION 'Не заблокировано' USING ERRCODE='23514';
  EXCEPTION WHEN raise_exception THEN ASSERT SQLERRM='Передача заблокирована'; END;
  BEGIN
-  INSERT INTO versions SELECT claim_id,document_id,3,gen_random_uuid(),'3',sha256,bytes,pages,mime,now() FROM versions LIMIT 1;
+  INSERT INTO versions SELECT claim_id,document_id,3,gen_random_uuid(),'3',sha256,bytes,pages,mime,now() FROM versions WHERE claim_id=test_id LIMIT 1;
   RAISE EXCEPTION 'Дубликат принят';
  EXCEPTION WHEN unique_violation THEN ASSERT SQLERRM IS NOT NULL; END;
- UPDATE claims SET revision=3 WHERE revision=1;
+ UPDATE claims SET revision=3 WHERE id=test_id AND revision=1;
  ASSERT NOT FOUND;
 END $$;
 UPDATE claims SET revision=3 WHERE id=:'cid';
 INSERT INTO checks(claim_id,revision,ruleset_id,complete) VALUES (:'cid',3,:'rid',true);
+UPDATE jobs SET status='done' WHERE claim_id=:'cid' AND status='pending';
 UPDATE claims SET revision=4,state='ready' WHERE id=:'cid';
-DO $$ BEGIN ASSERT (SELECT count(*) FROM claims WHERE state='ready')=1; END $$;
+DO $$ BEGIN ASSERT (SELECT count(*) FROM claims WHERE state='ready' AND id=current_setting('polis.test_claim')::uuid)=1; END $$;
 \ir ../database/search.sql
 SET LOCAL ROLE polis_probe;
 DO $$ BEGIN ASSERT (SELECT count(*) FROM chunks)=2; END $$;
