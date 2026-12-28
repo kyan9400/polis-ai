@@ -19,6 +19,9 @@ for name in (
     "metrics",
     "relay",
     "hook_key",
+    "restic",
+    "restore_admin",
+    "restore_storage",
 ):
     path = root / name
     if not path.exists():
