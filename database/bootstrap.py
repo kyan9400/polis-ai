@@ -48,6 +48,18 @@ def prepare_documents() -> None:
         db.execute(
             sql.SQL("ALTER ROLE polis_api PASSWORD {}").format(sql.Literal(secret("reader")))
         )
+        try:
+            metrics_key = secret("metrics")
+        except FileNotFoundError:
+            metrics_key = None
+        if metrics_key:
+            if not db.execute("SELECT FROM pg_roles WHERE rolname='polis_metrics'").fetchone():
+                db.execute("CREATE ROLE polis_metrics LOGIN NOSUPERUSER NOBYPASSRLS")
+            db.execute(
+                sql.SQL("ALTER ROLE polis_metrics PASSWORD {}").format(sql.Literal(metrics_key))
+            )
+            db.execute("GRANT USAGE ON SCHEMA polis TO polis_metrics")
+            db.execute("GRANT EXECUTE ON FUNCTION polis.monitoring_day() TO polis_metrics")
         db.execute("GRANT SELECT ON public.alembic_version TO polis_api")
         db.execute(sql.SQL("ALTER ROLE polis_ocr PASSWORD {}").format(sql.Literal(secret("ocr"))))
         prepare(db)

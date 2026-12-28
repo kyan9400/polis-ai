@@ -6,7 +6,18 @@ from pathlib import Path
 
 root = Path(__file__).resolve().parents[1] / ".secrets"
 root.mkdir(mode=0o700, exist_ok=True)
-for name in ("admin", "reader", "storage", "web", "jwt", "files_key", "ocr", "ocr_key"):
+for name in (
+    "admin",
+    "reader",
+    "storage",
+    "web",
+    "jwt",
+    "files_key",
+    "ocr",
+    "ocr_key",
+    "grafana",
+    "metrics",
+):
     path = root / name
     if not path.exists():
         with path.open("x", encoding="ascii") as f:
