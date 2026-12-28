@@ -1,0 +1,47 @@
+{{- $all := deepCopy .Values.services -}}
+{{- $_ := set $all "migrate" (dict "ports" (list 5432 9000 9092)) }}
+{{- if .Values.backup.enabled }}{{- $_ := set $all "backup" (dict "ports" (list 5432 9000)) }}{{ end }}
+{{- range $name,$s := $all }}
+{{- if or (ne $name "hooks") $.Values.hooks.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: polis-{{ $name }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  podSelector:
+    matchLabels: {app: {{ $name }}, system: polis}
+  policyTypes: [Ingress, Egress]
+  {{- if $s.port }}
+  ingress:
+    - ports: [{port: {{ $s.port }}, protocol: TCP}]
+      from:
+        {{- if eq $name "api" }}
+        - podSelector: {matchLabels: {app: web, system: polis}}
+        {{- else }}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ ternary $.Values.ingressNamespace $.Values.monitoringNamespace (eq $name "web") }}
+        {{- end }}
+  {{- end }}
+  egress:
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}
+          podSelector: {matchLabels: {k8s-app: kube-dns}}
+      ports: [{port: 53, protocol: TCP}, {port: 53, protocol: UDP}]
+    - to:
+        - podSelector: {{ if eq $name "web" }}{matchLabels: {app: api, system: polis}}{{ else }}{matchLabels: {polis-data: "true"}}{{ end }}
+      ports:
+        {{- range $s.ports }}
+        - {protocol: TCP, port: {{ . }}}
+        {{- end }}
+    {{- if has $name (list "backup" "hooks") }}
+    {{- $cidr := required "Укажите CIDR получателя" (index $.Values $name).cidr }}
+    {{- if hasSuffix "/0" $cidr }}{{ fail "Открытый маршрут запрещён" }}{{ end }}
+    - to: [{ipBlock: {cidr: {{ $cidr | quote }}}}]
+      ports: [{port: 443, protocol: TCP}]
+    {{- end }}
+{{- end }}
+{{- end }}

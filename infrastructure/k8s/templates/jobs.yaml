@@ -1,0 +1,44 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: polis-migration
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/sync-wave: "-1"
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation,HookSucceeded
+spec:
+  backoffLimit: 1
+  activeDeadlineSeconds: 900
+  template:
+    metadata:
+      labels: {app: migrate, system: polis}
+    spec:
+      restartPolicy: Never
+      {{- $job := dict "image" "tools" "secrets" (list "admin" "reader" "storage" "web" "files_key" "ocr" "ocr_key" "relay" "metrics") }}
+      {{- include "polis.pod" (dict "root" . "svc" $job "name" "migrate") | nindent 6 }}
+{{- if .Values.backup.enabled }}
+{{- if not (hasPrefix "s3:https://" .Values.backup.repository) }}{{ fail "Нужен репозиторий S3 с HTTPS" }}{{ end }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: polis-backup
+spec:
+  schedule: {{ .Values.backup.schedule | quote }}
+  timeZone: Etc/UTC
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 900
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      activeDeadlineSeconds: 7200
+      backoffLimit: 1
+      template:
+        metadata:
+          labels: {app: backup, system: polis}
+        spec:
+          restartPolicy: Never
+          {{- $backup := dict "image" "recovery" "secrets" (list "admin" "storage" "restic" "s3_id" "s3_key") }}
+          {{- include "polis.pod" (dict "root" . "svc" $backup "name" "backup") | nindent 10 }}
+{{- end }}

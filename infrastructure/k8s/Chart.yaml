@@ -1,0 +1,7 @@
+apiVersion: v2
+name: polis
+description: Сервисы проверки страховых обращений
+version: 0.12.0
+appVersion: "0.12.0"
+type: application
+kubeVersion: ">=1.28.0-0"

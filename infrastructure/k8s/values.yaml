@@ -1,0 +1,61 @@
+# Установить ровно один релиз в выделенное пространство имён.
+registry: ghcr.io/kyan9400
+digests: {}
+secret: polis-runtime
+pullSecret: ""
+secretRevision: "1"
+host: polis.example.invalid
+tlsSecret: polis-tls
+ingressClass: nginx
+ingressNamespace: ingress-nginx
+monitoringNamespace: monitoring
+backup:
+  enabled: false
+  repository: ""
+  schedule: "17 */6 * * *"
+  cidr: ""
+hooks:
+  enabled: false
+  department: ""
+  url: ""
+  since: ""
+  cidr: ""
+services:
+  api:
+    image: api
+    port: 8000
+    replicas: 2
+    secrets: [reader, web, jwt, files_key]
+    ports: [5432,6379,9000,9092,3310,8080,11434]
+  web:
+    image: web
+    port: 8080
+    replicas: 2
+    uid: 101
+    ports: [8000]
+  worker:
+    image: worker
+    replicas: 2
+    secrets: [ocr,ocr_key]
+    ports: [5432,9000,8080]
+  publisher:
+    image: api
+    args: [python, -m, apps.relay, publish]
+    secrets: [relay]
+    ports: [5432,9092]
+  workflow:
+    image: api
+    args: [python, -m, apps.relay, consume]
+    secrets: [relay]
+    ports: [5432,9092]
+  hooks:
+    image: api
+    args: [python, -m, apps.relay, hooks]
+    secrets: [relay,hook_key]
+    ports: [5432]
+  exporter:
+    image: api
+    port: 9091
+    args: [uvicorn, apps.metrics:app, "--host", "0.0.0.0", "--port", "9091", "--no-access-log"]
+    secrets: [metrics]
+    ports: [5432]
