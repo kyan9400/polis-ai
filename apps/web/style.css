@@ -195,17 +195,6 @@ small,
   position: relative;
   margin-right: 10px;
 }
-.bell:before {
-  content: "";
-  position: absolute;
-  right: 6px;
-  top: 6px;
-  width: 7px;
-  height: 7px;
-  background: #d7434b;
-  border: 2px solid white;
-  border-radius: 100%;
-}
 .bell:after {
   content: "";
   position: absolute;

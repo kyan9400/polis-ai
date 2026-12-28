@@ -1,3 +1,4 @@
+import { deliveries } from "./workflow.js";
 import { quality } from "./quality.js";
 import {
   createElement,
@@ -138,7 +139,7 @@ async function manage() {
   document.title = "Полис · Управление доступом";
   const admin = me.role === "admin",
     engineer = me.role === "engineer";
-  app.innerHTML = `<div class="manage"><header><b class="brand">${icon(ShieldCheck)} Полис</b><div>${profile()}</div><button id="leave" aria-label="Выйти">${icon(LogOut)} Выйти</button></header><main><h1>${engineer ? "Инженер ИИ" : admin ? "Панель администратора" : "Журнал безопасности"}</h1><p class="sub">${safe(me.department)} · Содержимое дел закрыто</p><p role="alert"></p>${admin ? '<div id="quality"></div>' : ""}<div id="members"></div><div id="events"></div></main></div>`;
+  app.innerHTML = `<div class="manage"><header><b class="brand">${icon(ShieldCheck)} Полис</b><div>${profile()}</div><button id="leave" aria-label="Выйти">${icon(LogOut)} Выйти</button></header><main><h1>${engineer ? "Инженер ИИ" : admin ? "Панель администратора" : "Журнал безопасности"}</h1><p class="sub">${safe(me.department)} · Содержимое дел закрыто</p><p role="alert"></p>${admin ? '<div id="quality"></div><details id="deliveries"></details>' : ""}<div id="members"></div><div id="events"></div></main></div>`;
   const error = (t) => (app.querySelector("[role=alert]").textContent = t);
   app.querySelector("#leave").onclick = () =>
     signout().catch((e) => error(e.message));
@@ -147,7 +148,10 @@ async function manage() {
       '<section class="panel"><h2>Учебная выборка</h2><p class="record">Метрики моделей ещё не опубликованы.</p></section>';
     return;
   }
-  if (admin) void quality(app.querySelector("#quality"), api);
+  if (admin) {
+    void quality(app.querySelector("#quality"), api);
+    deliveries(app.querySelector("#deliveries"), api);
+  }
   const members = admin ? await api("members") : [];
   if (admin) {
     app.querySelector("#members").innerHTML =

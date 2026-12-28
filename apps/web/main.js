@@ -21,6 +21,7 @@ const adapt = (c) => {
   }
   return c;
 };
+import { notifications } from "./workflow.js";
 import { api, me, profile, signout, start } from "./access.js";
 import "@fontsource-variable/manrope";
 import "./style.css";
@@ -556,9 +557,15 @@ document.onclick = async (e) => {
   if (a === "help")
     popup(
       "Учебный стенд",
-      "<p>Найдите ДТП-017 через поиск. Сверьте дату на второй странице с результатом распознавания. Укажите причину исправления и подготовьте запрос.</p><p>Используются вымышленные данные. Изменения сохраняются в учебной базе. Отправка сообщений отключена.</p>",
+      "<p>Найдите ДТП-017 через поиск. Сверьте дату на второй странице с результатом распознавания. Укажите причину исправления и подготовьте запрос.</p><p>Используются вымышленные данные. Изменения сохраняются в учебной базе. Уведомления видны текущему исполнителю.</p>",
     );
-  if (a === "alerts") popup("Уведомления", activity());
+  if (a === "alerts") {
+    popup("Уведомления", '<div id="notifications"></div>');
+    return notifications(modal.querySelector("#notifications"), api, (id) => {
+      modal.close();
+      void openCase(id);
+    });
+  }
   if (a === "switchFiles") {
     showFiles = !showFiles;
     render();
