@@ -1,0 +1,125 @@
+.attachments {
+  margin-top: 20px;
+}
+.file {
+  border-top: 1px solid var(--line);
+  padding: 17px 20px;
+}
+.filehead,
+.version {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.filehead > svg {
+  color: var(--teal);
+}
+.filehead button,
+.version button {
+  margin-left: auto;
+}
+.flag {
+  font-size: 12px;
+  font-weight: 650;
+  border-radius: 20px;
+  padding: 5px 10px;
+  background: #edf2f5;
+  color: #485965;
+}
+.missing,
+.quarantine {
+  background: #fff2dc;
+  color: #814800;
+}
+.accepted {
+  color: #096450;
+  background: #dbf6ed;
+}
+.quarantine {
+  padding: 10px;
+  border-radius: 8px;
+}
+.file details {
+  margin: 12px 0 0 30px;
+}
+.file summary {
+  cursor: pointer;
+  color: var(--teal);
+  font-weight: 700;
+  font-size: 13px;
+}
+.version {
+  margin-top: 10px;
+  background: #f6f9fa;
+  padding: 12px;
+  border-radius: 9px;
+}
+.version b {
+  font-size: 13px;
+}
+.more {
+  padding: 10px 15px;
+  border-top: 1px solid var(--line);
+}
+.ratio {
+  display: block;
+  font-size: 26px;
+  margin: 14px 0 4px;
+}
+.case-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+input[type="file"] {
+  font-size: 13px;
+  width: 100%;
+  padding: 16px;
+  background: #f4faf9;
+  border: 1px dashed #85aaa7;
+}
+input::file-selector-button {
+  border: 0;
+  border-radius: 6px;
+  padding: 9px;
+  background: #d7ede9;
+  color: #12534c;
+  cursor: pointer;
+}
+#action[aria-busy="true"] {
+  cursor: progress;
+}
+.audit ul {
+  padding-left: 18px;
+}
+@media (max-width: 760px) {
+  .file {
+    padding: 14px;
+  }
+  .filehead {
+    gap: 9px;
+  }
+  .filehead button {
+    font-size: 12px;
+    min-height: 38px;
+  }
+  .file details {
+    margin-left: 0;
+  }
+  .version {
+    gap: 5px;
+  }
+  .filehead b {
+    min-width: calc(100% - 35px);
+  }
+  .case-actions {
+    width: 100%;
+  }
+  .case-actions button {
+    flex: 1;
+  }
+  .attachments {
+    margin-top: 12px;
+  }
+}
