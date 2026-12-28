@@ -10,7 +10,12 @@ client = TestClient(main.app)
 
 def test_live():
     assert client.get("/live").json() == {"состояние": "работает"}
-    assert set(client.get("/openapi.json").json()["paths"]) == {"/live", "/ready"}
+    assert set(client.get("/openapi.json").json()["paths"]) >= {
+        "/live",
+        "/ready",
+        "/api/v1/auth/login",
+        "/api/v1/claims",
+    }
 
 
 @pytest.mark.parametrize(
