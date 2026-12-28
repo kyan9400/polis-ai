@@ -1,3 +1,25 @@
+import {
+  collection,
+  specialistOptions,
+  filePath,
+  uploadFile,
+  downloadFile,
+  label,
+  missingText,
+} from "./files.js";
+let files = null,
+  showFiles = false;
+const adapt = (c) => {
+  if (c.assigned) {
+    const initial = ["specialist", "second", "third"].indexOf(
+      c.assigned.replace(/2$/, ""),
+    );
+    const t = initial === -1 ? esc(c.assigned) : staff[initial];
+    if (!staff.includes(t)) staff.push(t);
+    c.owner = staff.indexOf(t);
+  }
+  return c;
+};
 import { api, me, profile, signout, start } from "./access.js";
 import "@fontsource-variable/manrope";
 import "./style.css";
@@ -88,7 +110,15 @@ const notify = (t) => {
 };
 const late = (c) => c.day === 21 && c.time < "10:30" && c.state !== 3;
 const risk = (c) =>
-  c.uncertain || c.date !== "15.12.2026" ? 1 : c.docs < 3 ? 2 : 0;
+  c.managed
+    ? c.docs < 3
+      ? 2
+      : 1
+    : c.uncertain || c.date !== "15.12.2026"
+      ? 1
+      : c.docs < 3
+        ? 2
+        : 0;
 const count = (fn) => list.filter(fn).length;
 const badge = (c) =>
   `<span class="badge s${c.state}">${states[c.state]}</span>`;
@@ -122,10 +152,15 @@ const openPage = (i) => {
   window.scrollTo(0, 0);
   $("h1").focus({ preventScroll: true });
 };
-const openCase = async (id, d = 0) => {
+const openCase = async (id, d = 0, attachments = false) => {
   try {
-    claim = await api("claims/" + encodeURIComponent(id));
-    sync(claim);
+    const item = await api("claims/" + encodeURIComponent(id));
+    const docs = await api(filePath(item));
+    if (item.revision !== docs.revision)
+      throw new Error("Дело изменилось. Откройте его повторно.");
+    files = docs;
+    showFiles = attachments || item.managed;
+    sync(item);
   } catch (e) {
     notify(e.message);
     return;
@@ -294,16 +329,22 @@ function registry() {
               (c) =>
                 `<div class="record"><b>${c.id} · ${esc(c.name)}</b><div class="tools">${
                   p === 2
-                    ? titles
-                        .slice(0, c.docs)
-                        .map((t, i) =>
-                          btn(
-                            "file" + i + c.id,
-                            icon(FileText, 16) + t,
-                            "outline",
-                          ),
+                    ? c.managed
+                      ? btn(
+                          "attachments:" + c.id,
+                          icon(FileText) + "Комплект · " + c.docs + " из 3",
+                          "outline",
                         )
-                        .join("")
+                      : titles
+                          .slice(0, c.docs)
+                          .map((t, i) =>
+                            btn(
+                              "file" + i + c.id,
+                              icon(FileText, 16) + t,
+                              "outline",
+                            ),
+                          )
+                          .join("")
                     : btn(
                         "open" + c.id,
                         outcomes[risk(c)] + icon(ChevronRight),
@@ -357,13 +398,15 @@ function detail() {
     heading(
       c.id + " " + badge(c),
       esc(c.name) + " · " + date(c),
-      btn("history", icon(History) + "История", "outline"),
+      `<div class="case-actions">${!c.managed ? btn("switchFiles", showFiles ? "К сверке" : "Документы", showFiles ? "outline" : "primary") : ""}${btn("history", icon(History) + "История", "outline")}</div>`,
     ) +
-    `${btn("jump", icon(ScanLine) + "К результатам проверки", "jump outline")}<div class="columns case">${viewer(c)}<section tabindex="-1" class="panel audit"><h2>${icon(Sparkles)}Проверка ИИ</h2><small>Учебная имитация · Правила № 1</small><p>Специалист · ${staff[c.owner]}</p>
+    (showFiles
+      ? collection(c, files, staff[c.owner])
+      : `${btn("jump", icon(ScanLine) + "К результатам проверки", "jump outline")}<div class="columns case">${viewer(c)}<section tabindex="-1" class="panel audit"><h2>${icon(Sparkles)}Проверка ИИ</h2><small>Учебная имитация · Правила № 1</small><p>Специалист · ${staff[c.owner]}</p>
 <div class="note ${risk(c) === 1 ? "warn" : ""}"><b>${c.uncertain ? "Сверьте дату ДТП" : risk(c) === 1 ? "Дата отличается от источника" : "Дата подтверждена"}</b><p>${c.date} · ${c.uncertain ? "Уверенность 72 %" : c.reason ? "Исправлено вручную" : "Уверенность 98 %"}</p>${btn("source", "Заявление, стр. 2" + icon(ArrowUpRight, 16), "link")}</div>
 <p>${btn("doc1", "Полис, стр. 1" + icon(ArrowUpRight, 16), "link")}<br>01.01.2026 — 31.12.2026</p>
 <p>${c.docs === 2 ? "Нет описания повреждений" : "Все три документа получены"}</p>${c.id === "ДТП-017" ? "<small>Копия полиса исключена как повтор.</small>" : ""}
-<hr>${specialist ? `${c.uncertain ? btn("edit", "Сверить и исправить дату", "outline") : ""}${c.docs < 3 ? btn("draft", c.draft ? "Открыть черновик" : "Подготовить запрос", "primary") : ""}<button class="primary" data-a="ready" ${risk(c) || c.state === 3 ? "disabled" : ""}>${c.state === 3 ? "Дело готово" : "Подтвердить готовность"}</button>${risk(c) ? "<small>Сначала устраните замечания.</small>" : ""}` : "<small>Исправления и подготовка запроса доступны специалисту.</small>"}</section></div>`
+<hr>${specialist ? `${c.uncertain ? btn("edit", "Сверить и исправить дату", "outline") : ""}${c.docs < 3 ? btn("draft", c.draft ? "Открыть черновик" : "Подготовить запрос", "primary") : ""}<button class="primary" data-a="ready" ${risk(c) || c.state === 3 ? "disabled" : ""}>${c.state === 3 ? "Дело готово" : "Подтвердить готовность"}</button>${risk(c) ? "<small>Сначала устраните замечания.</small>" : ""}` : "<small>Исправления и подготовка запроса доступны специалисту.</small>"}</section></div>`)
   );
 }
 function popup(t, body) {
@@ -372,6 +415,7 @@ function popup(t, body) {
   modal.showModal();
 }
 function sync(item) {
+  adapt(item);
   const index = list.findIndex((c) => c.id === item.id);
   if (index < 0) list.unshift(item);
   else list[index] = item;
@@ -396,21 +440,27 @@ function form(t, fields, submit, fn) {
     const v = Object.fromEntries(new FormData(e.target));
     let error;
     const submit = e.target.querySelector("button");
+    const action = e.target;
+    const caption = submit.textContent;
+    action.setAttribute("aria-busy", "true");
+    submit.textContent = "Выполняется…";
     submit.disabled = true;
     try {
       error = await fn(v);
     } catch (err) {
       error = err.message;
     } finally {
+      action.removeAttribute("aria-busy");
+      submit.textContent = caption;
       submit.disabled = false;
     }
     if (error) {
-      $("#action p[role=alert]").textContent = error;
+      action.querySelector("p[role=alert]").textContent = error;
       return;
     }
     modal.close();
     render();
-    notify("Изменения сохранены");
+    notify(action.dataset.result || "Изменения сохранены");
   };
 }
 document.onchange = (e) => {
@@ -506,35 +556,92 @@ document.onclick = async (e) => {
       "<p>Найдите ДТП-017 через поиск. Сверьте дату на второй странице с результатом распознавания. Укажите причину исправления и подготовьте запрос.</p><p>Используются вымышленные данные. Изменения сохраняются в учебной базе. Отправка сообщений отключена.</p>",
     );
   if (a === "alerts") popup("Уведомления", activity());
-  if (a === "new")
+  if (a === "switchFiles") {
+    showFiles = !showFiles;
+    render();
+    return;
+  }
+  if (a.startsWith("attachments:")) return openCase(a.split(":")[1], 0, true);
+  if (a === "assign" || a === "new") {
+    try {
+      const options = await specialistOptions();
+      if (!options) return notify("Нет активных специалистов отдела");
+      const choose =
+        '<label>Специалист<select required name="specialist"><option value="">Выберите сотрудника</option>' +
+        options +
+        "</select></label>";
+      if (a === "assign")
+        return form("Назначить специалиста", choose, "Назначить", async (v) => {
+          sync(
+            await api(
+              filePath(c).replace("/documents", "/assignment"),
+              "PATCH",
+              { ...v, revision: c.revision },
+            ),
+          );
+        });
+      const key = crypto.randomUUID();
+      return form(
+        "Новое дело",
+        '<small>Создаётся пустой комплект. Используйте вымышленные данные.</small><label>Заявитель<input required name="name" maxlength="48" placeholder="Имя и фамилия"></label>' +
+          choose +
+          '<label>Срок сегодня, с 10:30<input type="time" required min="10:30" name="time" value="17:00"></label>',
+        "Зарегистрировать",
+        async (v) => {
+          if (!/^[а-яё -]{2,48}$/i.test(v.name.trim()))
+            return "Введите имя кириллицей.";
+          const item = await api("claims", "POST", v, {
+            "Idempotency-Key": key,
+          });
+          files = await api(filePath(item));
+          reset();
+          p = 1;
+          sync(item);
+          showFiles = true;
+        },
+      );
+    } catch (e) {
+      notify(e.message);
+      return;
+    }
+  }
+  if (a.startsWith("upload:")) {
+    const kind = a.split(":")[1];
     form(
-      "Новое дело",
-      '<small>Только вымышленные данные. К делу будут приложены учебные заявление и полис.</small><label>Заявитель<input required name="name" maxlength="48" placeholder="Имя и фамилия"></label><label>Специалист<select name="owner">' +
-        staff
-          .map((t, i) => '<option value="' + i + '">' + t + "</option>")
-          .join("") +
-        '</select></label><label>Срок сегодня, с 10:30<input type="time" required min="10:30" name="time" value="17:00"></label>',
-      "Зарегистрировать",
+      label(kind),
+      '<label>Файл<input required name="file" type="file" accept=".jpeg,.jpg,.png,.pdf"></label><small>PDF, JPEG или PNG · до 20 МБ и 30 страниц. Только учебные документы. При замене прежняя версия останется в истории.</small>',
+      "Загрузить",
       async (v) => {
-        if (!/^[а-яё -]{2,48}$/i.test(v.name.trim()))
-          return "Введите имя кириллицей.";
-        sync(await api("claims", "POST", { ...v, owner: +v.owner }));
-        reset();
-        p = 1;
-        doc = 0;
-        sheet = 1;
-        zoom = 100;
+        const action = $("#action");
+        const result = await uploadFile(c, kind, v.file);
+        action.dataset.result = result.pending
+          ? "Файл в карантине. Повторите после запуска антивируса."
+          : result.duplicate
+            ? "Повтор файла · " + label(result.kind) + ", версия " + result.seq
+            : "Файл принят · версия " + result.seq;
+        await openCase(c.id, 0, true);
       },
     );
+    return;
+  }
+  if (a.startsWith("download:")) {
+    const [, kind, seq] = a.split(":");
+    try {
+      await downloadFile(c, kind, seq);
+    } catch (e) {
+      notify(e.message);
+    }
+    return;
+  }
   if (a === "history")
     popup(
       "История дела",
       c.events
         .map(
           (e) =>
-            `<p>${e.time} · ${staff[c.owner]}<br>${esc(e.t)}<br>${esc(e.reason)}</p>`,
+            `<p>${e.time} · ${esc(e.author || "Специалист")}<br>${esc(e.t)}<br>${esc(e.reason)}</p>`,
         )
-        .join("") + "<p>Регистрация · Оператор Анна Смирнова</p>",
+        .join("") + "<p>Регистрация · Оператор</p>",
     );
   if (a === "jump") {
     $(".audit").focus();
@@ -558,15 +665,21 @@ document.onclick = async (e) => {
         await change("edit", v.reason);
       },
     );
-  if (a === "draft" && c.docs === 2)
+  if (a === "draft" && c.docs < 3)
     form(
       "Черновик запроса",
       '<label>Текст для проверки<textarea name="text" required rows="6">' +
         esc(
           c.draft ||
-            "Здравствуйте! Для завершения первичной проверки обращения " +
-              c.id +
-              " просим приложить описание повреждений автомобиля. Заявление и полис уже получены.",
+            (c.managed
+              ? "Здравствуйте! Для проверки обращения " +
+                c.id +
+                " просим приложить следующие документы. " +
+                missingText(c) +
+                "."
+              : "Здравствуйте! Для завершения первичной проверки обращения " +
+                c.id +
+                " просим приложить описание повреждений автомобиля. Заявление и полис уже получены."),
         ) +
         "</textarea></label><small>Сообщение не отправляется.</small>",
       "Сохранить черновик",
@@ -622,6 +735,6 @@ document.onclick = async (e) => {
 };
 start(async () => {
   specialist = me.role === "specialist";
-  list = await api("claims");
+  list = (await api("claims")).map(adapt);
   render();
 });

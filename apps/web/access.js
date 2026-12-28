@@ -29,12 +29,18 @@ const safe = (x) =>
 export let me;
 let timeout;
 const expire = () => location.reload();
-export async function api(path, method = "GET", body) {
+export async function api(
+  path,
+  method = "GET",
+  body,
+  headers = {},
+  binary = false,
+) {
   const r = await fetch("/api/v1/" + path, {
     method,
-    headers: { "X-Polis": "1", "Content-Type": "application/json" },
+    headers: { "X-Polis": "1", "Content-Type": "application/json", ...headers },
     cache: "no-store",
-    body: JSON.stringify(body),
+    body: body instanceof Blob ? body : JSON.stringify(body),
   });
   if (!r.ok) {
     if (r.status === 401 && me) expire();
@@ -45,7 +51,7 @@ export async function api(path, method = "GET", body) {
         : "Сервис временно недоступен. Повторите позже.",
     );
   }
-  return r.json();
+  return binary ? r : r.json();
 }
 export async function signout() {
   await api("auth/logout", "POST");
