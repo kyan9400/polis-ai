@@ -4,6 +4,12 @@
 
 [Инструкция разработчика](docs/development.md) • [Требования](docs/PRD.md) • [Архитектура и схемы](docs/architecture.md) • [Словарь данных](docs/data.md) • [Проект REST API](contracts/openapi.yaml) • [События Kafka](contracts/event.schema.json)
 
+## Этап 12 · DevOps и CloudOps
+
+[Развёртывание и нагрузочные проверки](docs/cloud.md) • [Резервные копии и аварийное восстановление](docs/recovery.md)
+
+Terraform описывает инфраструктуру Yandex Cloud. Helm управляет сервисами Kubernetes и сетевыми политиками. GitHub Actions проверяет инфраструктуру, запускает k6, восстанавливает PostgreSQL и документы MinIO в изолированной сети и сканирует образы. Публикация образов запускается вручную. Облачный стенд по умолчанию не создаётся.
+
 ## Этап 11 · Интеграции и автоматизация
 
 [Запуск, REST API и проверка вебхуков](docs/integrations.md)
