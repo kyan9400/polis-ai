@@ -1,4 +1,7 @@
 **
+!infrastructure/
+infrastructure/**
+!infrastructure/runtime.py
 !requirements.lock
 !apps/
 !apps/**
