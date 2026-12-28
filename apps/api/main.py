@@ -1,6 +1,7 @@
 """Рабочее место и контроль доступа."""
 
 import asyncio
+import os
 from collections.abc import Callable
 
 import httpx
@@ -98,6 +99,8 @@ probes = {
     "Ollama": ollama,
 }
 required = {"PostgreSQL и pgvector", "MinIO"}
+if os.getenv("POLIS_REQUIRE_REDIS") == "1":
+    required.add("Redis")
 
 
 class Health(BaseModel):

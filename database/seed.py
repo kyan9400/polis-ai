@@ -1,6 +1,7 @@
 """Создание учебных отделов при первом запуске."""
 
 import json
+import os
 from pathlib import Path
 
 import psycopg
@@ -14,6 +15,8 @@ from apps.api.main import secret
 def prepare(db: psycopg.Connection[tuple[object, ...]]) -> None:
     db.execute(sql.SQL("ALTER ROLE polis_web PASSWORD {}").format(sql.Literal(secret("web"))))
     db.execute("SET LOCAL search_path=polis,public")
+    if os.getenv("POLIS_SEED_DEMO", "1") != "1":
+        return
     passwords = json.loads(secret("accounts"))
     samples = json.loads(Path("database/examples.json").read_text(encoding="utf-8"))
     for suffix, name in [("", "Москва · Центр"), ("2", "Москва · Север")]:
