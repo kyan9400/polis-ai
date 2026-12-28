@@ -14,6 +14,7 @@ from psycopg import sql
 
 from apps.api.main import TOPIC, broker, secret, storage
 from database.seed import prepare
+from database.storage import provision
 
 PROBE_TOPIC = "polis.probe.v1"
 BUCKET = "polis-documents"
@@ -55,6 +56,7 @@ def bootstrap() -> None:
     if not client.bucket_exists(BUCKET):
         client.make_bucket(BUCKET)
     client.set_bucket_versioning(BUCKET, VersioningConfig(ENABLED))
+    provision(client)
     print("Хранилище с версиями готово.")
     admin = AdminClient({"bootstrap.servers": "kafka:9092"})
     existing = admin.list_topics(timeout=20).topics
