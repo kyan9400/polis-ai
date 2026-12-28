@@ -14,3 +14,12 @@ infrastructure/minio/minio
 .coverage
 *.dump
 .models/
+.terraform/
+*.tfvars
+*.tfplan
+*.auto.tfvars.json
+*.kubeconfig
+.recovery/
+*.pem
+*.key
+crash.log
