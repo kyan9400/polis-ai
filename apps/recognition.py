@@ -8,6 +8,7 @@ from typing import Any
 
 from PIL import Image, ImageOps
 
+from apps.retrieval import passages
 from apps.verification import classify
 
 Line = tuple[int, str, float | None]
@@ -103,4 +104,4 @@ def read(data: bytes, mime: str, pages: int) -> dict[str, Any]:
         words = tool(["tesseract", "stdin", "stdout", "-l", "rus+eng", "--psm", "6", "tsv"], image)
         lines.extend(tsv(words.decode(), page))
         methods.append("ocr")
-    return dict(parse(lines), methods=methods, prediction=classify(lines))
+    return dict(parse(lines), methods=methods, prediction=classify(lines), chunks=passages(lines))

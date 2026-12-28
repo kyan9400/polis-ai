@@ -14,6 +14,7 @@ from urllib3 import PoolManager, Timeout
 from apps.api.settings import secret
 from apps.api.storage import BUCKET, LIMIT
 from apps.recognition import read
+from apps.retrieval import index_batch
 from apps.verification import verify
 
 Row = dict[str, Any]
@@ -62,6 +63,13 @@ def finish(db: DB, job: Row, result: Row | None) -> None:
         else:
             status = "done"
             note = None
+            if result["chunks"]:
+                with db.cursor() as cur:
+                    cur.executemany(
+                        """INSERT INTO chunks(claim_id,document_id,seq,page,part,body)
+                       VALUES(%s,%s,%s,%s,%s,%s)""",
+                        [(*key, *part) for part in result["chunks"]],
+                    )
             for field in result["fields"]:
                 db.execute(
                     """INSERT INTO fields(claim_id,document_id,seq,page,name,raw_value,fragment,confidence)
@@ -129,7 +137,7 @@ def run() -> None:
                     reviewed = review(db)
                     job = take(db)
                     if job is None:
-                        if not reviewed:
+                        if not reviewed and not index_batch(db):
                             time.sleep(3)
                         continue
                     try:
