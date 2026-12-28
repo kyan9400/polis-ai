@@ -1,3 +1,4 @@
+import { report, riskLevel, lookup } from "./verification.js";
 import {
   collection,
   specialistOptions,
@@ -111,9 +112,7 @@ const notify = (t) => {
 const late = (c) => c.day === 21 && c.time < "10:30" && c.state !== 3;
 const risk = (c) =>
   c.managed
-    ? c.docs < 3
-      ? 2
-      : 1
+    ? (c.risk ?? (c.docs < 3 ? 2 : 1))
     : c.uncertain || c.date !== "15.12.2026"
       ? 1
       : c.docs < 3
@@ -159,6 +158,7 @@ const openCase = async (id, d = 0, attachments = false) => {
     if (item.revision !== docs.revision)
       throw new Error("Дело изменилось. Откройте его повторно.");
     files = docs;
+    if (item.managed) item.risk = riskLevel(docs);
     showFiles = attachments || item.managed;
     sync(item);
   } catch (e) {
@@ -401,7 +401,7 @@ function detail() {
       `<div class="case-actions">${!c.managed ? btn("switchFiles", showFiles ? "К сверке" : "Документы", showFiles ? "outline" : "primary") : ""}${btn("history", icon(History) + "История", "outline")}</div>`,
     ) +
     (showFiles
-      ? collection(c, files, staff[c.owner])
+      ? (c.managed ? report(files) : "") + collection(c, files, staff[c.owner])
       : `${btn("jump", icon(ScanLine) + "К результатам проверки", "jump outline")}<div class="columns case">${viewer(c)}<section tabindex="-1" class="panel audit"><h2>${icon(Sparkles)}Проверка ИИ</h2><small>Учебная имитация · Правила № 1</small><p>Специалист · ${staff[c.owner]}</p>
 <div class="note ${risk(c) === 1 ? "warn" : ""}"><b>${c.uncertain ? "Сверьте дату ДТП" : risk(c) === 1 ? "Дата отличается от источника" : "Дата подтверждена"}</b><p>${c.date} · ${c.uncertain ? "Уверенность 72 %" : c.reason ? "Исправлено вручную" : "Уверенность 98 %"}</p>${btn("source", "Заявление, стр. 2" + icon(ArrowUpRight, 16), "link")}</div>
 <p>${btn("doc1", "Полис, стр. 1" + icon(ArrowUpRight, 16), "link")}<br>01.01.2026 — 31.12.2026</p>
@@ -604,6 +604,25 @@ document.onclick = async (e) => {
       notify(e.message);
       return;
     }
+  }
+  if (a.startsWith("verify:")) {
+    const id = a.split(":")[1];
+    const { field, v } = lookup(files, id);
+    return form(
+      "Сверка с оригиналом",
+      `<small>${label(v.kind)} · версия ${v.seq} · стр. ${field.page}</small><p>${esc(field.fragment)}</p>
+      <label>Значение по оригиналу<input name="value" required maxlength="64" value="${esc(field.reviews?.[0]?.value ?? field.value)}"></label>
+      <label>Причина подтверждения или исправления<textarea name="reason" required minlength="3" maxlength="300"></textarea></label>`,
+      "Сохранить и проверить",
+      async (data) => {
+        await api(
+          "claims/" + encodeURIComponent(c.id) + "/fields/" + id,
+          "PATCH",
+          { ...data, revision: c.revision },
+        );
+        await openCase(c.id, 0, true);
+      },
+    );
   }
   if (a.startsWith("upload:")) {
     const kind = a.split(":")[1];

@@ -1,0 +1,94 @@
+.verification {
+  padding: 18px 20px;
+  margin-top: 18px;
+  overflow-wrap: anywhere;
+}
+.verification h2 {
+  padding: 0;
+  border: 0;
+  margin: 0;
+}
+.vhead,
+.proof {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.verification small {
+  display: block;
+  color: #495f6b;
+  margin: 5px 0;
+}
+.issue {
+  padding: 12px 16px;
+  margin: 12px 0;
+  background: #fff7e8;
+  border-left: 3px solid #ba6a12;
+  border-radius: 4px 10px 10px 4px;
+  font-size: 14px;
+}
+.issue > small:first-child {
+  color: #804608;
+  font-weight: 700;
+}
+.proof {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid #dacfb9;
+}
+.proof > div {
+  flex: 1;
+  min-width: min(100%, 210px);
+}
+.reviews {
+  background: #f2f7f8;
+  margin: 14px 0;
+  padding: 12px;
+  border-radius: 9px;
+}
+.reviews summary {
+  cursor: pointer;
+  color: #115854;
+  font-weight: 700;
+  font-size: 14px;
+}
+.reviews .issue {
+  background: white;
+  border-color: #20746c;
+}
+.clear {
+  color: #12654d;
+  font-weight: 700;
+}
+.reading details {
+  width: 100%;
+  margin: 0;
+}
+@media (max-width: 760px) {
+  .verification {
+    padding: 14px;
+  }
+  .issue {
+    padding: 10px;
+  }
+  .reviews {
+    padding: 10px;
+  }
+  .proof button {
+    min-height: 40px;
+  }
+}
+.issue-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 285px), 1fr));
+  gap: 10px;
+  margin: 12px 0;
+}
+.issue-grid .issue {
+  margin: 0;
+}
+.issue-grid .issue:has(.proof) {
+  grid-column: 1/-1;
+}
