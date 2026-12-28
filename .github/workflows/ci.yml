@@ -59,6 +59,8 @@ jobs:
           uv run --locked python -m checks.verification
           uv run --locked python -m checks.assistant
           uv run --locked python -m checks.quality
+          docker compose run --rm --no-deps -T migrate python -m checks.delivery
+          uv run --locked python -m checks.workflow
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -71,6 +73,7 @@ jobs:
           npx playwright install --with-deps chromium
           npm run build
           node quality.test.mjs
+          node workflow.test.mjs
           node files.test.mjs
           node recognition.test.mjs
           POLIS_VERIFY=1 node recognition.test.mjs
