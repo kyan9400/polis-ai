@@ -1,0 +1,116 @@
+name: polis-ai
+x-app: &app
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  mem_limit: 384m
+services:
+  db:
+    image: pgvector/pgvector:0.8.0-pg17
+    mem_limit: 512m
+    environment:
+      POSTGRES_DB: polis
+      POSTGRES_PASSWORD_FILE: /run/secrets/admin
+    secrets: [admin]
+    volumes: [catalog:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "polis"]
+      interval: 3s
+      timeout: 4s
+      retries: 40
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "96mb", "--maxmemory-policy", "allkeys-lru"]
+    mem_limit: 160m
+    healthcheck:
+      test: ["CMD","redis-cli","ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  kafka:
+    image: apache/kafka:4.0.0
+    mem_limit: 1152m
+    environment:
+      KAFKA_NODE_ID: "1"
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_HEAP_OPTS: -Xms192m -Xmx448m
+      KAFKA_JVM_PERFORMANCE_OPTS: -XX:TieredStopAtLevel=1 -XX:ActiveProcessorCount=2
+    volumes: [events:/var/lib/kafka/data]
+    healthcheck:
+      test: ["CMD", "/bin/bash", "-ec", "exec 3<>/dev/tcp/localhost/9092"]
+      interval: 5s
+      timeout: 4s
+      retries: 48
+  ollama:
+    image: ollama/ollama:0.12.6
+    mem_limit: 2200m
+    environment:
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_CONTEXT_LENGTH: "2048"
+    volumes: [models:/root/.ollama]
+    healthcheck:
+      test: ["CMD","ollama","list"]
+      interval: 10s
+      timeout: 6s
+      retries: 18
+  volume-init:
+    image: python:3.12-slim
+    command: ["chown","65532:65532","/data"]
+    cap_drop: [ALL]
+    cap_add: [CHOWN]
+    network_mode: none
+    mem_limit: 64m
+    volumes: [files:/data]
+  minio:
+    image: chainguard/minio@sha256:a983f12acfd924339915814eac52147034055aaf58d3f1374f1f51dd4a1bc8e9
+    command: ["server","/data"]
+    depends_on:
+      volume-init: {condition: service_completed_successfully}
+    mem_limit: 640m
+    environment:
+      MINIO_ROOT_USER: polisstorage
+      MINIO_ROOT_PASSWORD_FILE: /run/secrets/storage
+      MINIO_BROWSER: "off"
+      HOME: /tmp
+    secrets: [storage]
+    volumes: [files:/data]
+  migrate:
+    <<: *app
+    image: polis-tools:dev
+    build: {context: ., target: tools}
+    secrets: [admin, reader, storage]
+    depends_on:
+      db: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+      minio: {condition: service_started}
+  api:
+    <<: *app
+    image: polis-api:dev
+    build: {context: ., target: api}
+    ports: ["127.0.0.1:${POLIS_PORT:-8113}:8000"]
+    secrets: [reader]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/ready',timeout=5)"]
+      interval: 12s
+      timeout: 7s
+      retries: 15
+volumes:
+  files:
+  models:
+  events:
+  catalog:
+secrets:
+  admin: {file: .secrets/admin}
+  reader: {file: .secrets/reader}
+  storage: {file: .secrets/storage}
