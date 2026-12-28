@@ -1,24 +1,42 @@
-"""Технические маршруты. Доступ к данным дел появится после авторизации."""
+"""Рабочее место и контроль доступа."""
 
 import asyncio
 from collections.abc import Callable
-from pathlib import Path
 
 import httpx
 import psycopg
 import redis
 from confluent_kafka.admin import AdminClient
-from fastapi import FastAPI, Response
+from fastapi import FastAPI, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
+from apps.api.access import router
+from apps.api.settings import secret as secret
+
 app = FastAPI(
-    title="Полис", description="Проверка локального стенда", version="0.3.0", redoc_url=None
+    title="Полис", description="Проверка локального стенда", version="0.5.0", redoc_url=None
 )
+app.include_router(router)
+
+
+@app.exception_handler(psycopg.OperationalError)
+@app.exception_handler(redis.RedisError)
+async def unavailable(request: Request, exc: Exception) -> JSONResponse:
+    return JSONResponse(
+        {"detail": "Сервис временно недоступен. Повторите позже."},
+        status_code=503,
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid(request: Request, exc: RequestValidationError) -> JSONResponse:
+    return JSONResponse({"detail": "Проверьте формат полей"}, status_code=422)
+
+
 TOPIC = "polis.events.v1"
-
-
-def secret(name: str) -> str:
-    return (Path("/run/secrets") / name).read_text().strip()
 
 
 def postgres() -> bool:
@@ -33,7 +51,7 @@ def postgres() -> bool:
         row = db.execute(
             "SELECT version_num, '[1,2]'::vector <-> '[1,2]'::vector FROM public.alembic_version"
         ).fetchone()
-        return row == ("0001", 0.0)
+        return row == ("0002", 0.0)
 
 
 def cache() -> bool:
