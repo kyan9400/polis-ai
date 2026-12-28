@@ -53,7 +53,7 @@ def postgres() -> bool:
         row = db.execute(
             "SELECT version_num, '[1,2]'::vector <-> '[1,2]'::vector FROM public.alembic_version"
         ).fetchone()
-        return row == ("0003", 0.0)
+        return row == ("0004", 0.0)
 
 
 def cache() -> bool:

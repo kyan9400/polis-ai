@@ -128,7 +128,13 @@ def person_in_department(user: Access, uid: UUID) -> Row:
 def documents(number: str, user: User) -> Row:
     row = find(user, number)
     versions = user.db.execute(
-        """SELECT d.kind,v.seq,v.bytes,v.mime,v.pages,v.created_at FROM documents d JOIN versions v ON (d.claim_id,d.id)=(v.claim_id,v.document_id)
+        """SELECT d.kind,v.seq,v.bytes,v.mime,v.pages,v.created_at,
+         j.status,j.attempts,j.detected,j.methods,j.problem,
+         COALESCE((SELECT jsonb_agg(jsonb_build_object('name',f.name,'value',f.raw_value,
+            'page',f.page,'fragment',f.fragment,'confidence',f.confidence) ORDER BY f.page,f.name,f.raw_value)
+            FROM fields f WHERE (f.claim_id,f.document_id,f.seq)=(v.claim_id,v.document_id,v.seq)), '[]') AS fields
+        FROM documents d JOIN versions v ON (d.claim_id,d.id)=(v.claim_id,v.document_id)
+        LEFT JOIN jobs j ON (j.claim_id,j.document_id,j.seq)=(v.claim_id,v.document_id,v.seq)
         WHERE d.claim_id=%s ORDER BY d.kind,v.seq DESC""",
         (row["id"],),
     ).fetchall()
