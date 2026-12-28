@@ -1,0 +1,95 @@
+name: Проверка и выпуск Полиса
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Опубликовать проверенные образы в GHCR
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Проверка кода и изолированного стенда
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Установка и сверка зависимостей
+        run: |
+          python -m pip install uv==0.13.9
+          uv sync --locked
+          uv export --locked --no-dev --no-emit-project --no-header -o requirements.lock
+          git diff --exit-code -- requirements.lock
+      - name: Анализ кода и контракты
+        run: |
+          uv run --locked ruff check
+          uv run --locked ruff format --check
+          uv run --locked mypy
+          uv run --locked pytest -q
+      - name: Запуск с пустыми томами
+        run: |
+          python scripts/init.py
+          docker compose config -q
+          docker compose up -d --build
+          python scripts/wait.py
+      - name: Повторная миграция и интеграционные проверки
+        run: |
+          docker compose run --rm --no-deps migrate
+          docker compose cp checks db:/tmp/
+          docker compose cp database db:/tmp/
+          docker compose exec -T db psql -X -U postgres -d polis -f /tmp/checks/database.sql
+          docker compose run --rm --no-deps migrate python -m checks.smoke
+      - name: Проверка образов на критические уязвимости
+        run: |
+          for service in api tools; do
+            docker save -o "$service.tar" "polis-$service:dev"
+            docker run --rm -v "$PWD/$service.tar:/scan.tar:ro" anchore/grype:v0.124.0 docker-archive:/scan.tar --fail-on critical
+          done
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+        with:
+          name: containers
+          path: '*.tar'
+          retention-days: 1
+          if-no-files-found: error
+      - name: Состояние при сбое
+        if: failure()
+        run: docker compose ps -a
+      - name: Удаление временного стенда в CI
+        if: always()
+        run: docker compose down -v
+  release:
+    name: Публикация по явному запросу
+    needs: verify
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      packages: write
+      contents: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: containers
+      - name: Отправка проверенных образов с меткой коммита
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for service in api tools; do
+            docker load -i "$service.tar"
+            target="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/polis-$service:$GITHUB_SHA"
+            docker tag "polis-$service:dev" "$target"
+            docker push "$target"
+          done
