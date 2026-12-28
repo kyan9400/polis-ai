@@ -1,0 +1,9 @@
+{
+  "id": "94da26e5-80de-4397-bece-33875cb4b188",
+  "claim_id": "4492c46e-fc6e-4501-a689-9cf1797dc66b",
+  "trace_id": "02bc0d10-0d25-42ef-9e49-a9c744b7219b",
+  "revision": 1,
+  "topic": "claim.created",
+  "created_at": "2026-12-27T09:00:00Z",
+  "version": 1
+}

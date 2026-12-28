@@ -1,0 +1,52 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "topic": {
+      "type": "string",
+      "enum": [
+        "claim.created",
+        "document.accepted",
+        "check.completed",
+        "claim.transitioned",
+        "field.corrected",
+        "claim.assigned",
+        "job.retried"
+      ]
+    },
+    "version": {
+      "const": 1
+    },
+    "claim_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "trace_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "id",
+    "topic",
+    "version",
+    "claim_id",
+    "revision",
+    "trace_id",
+    "created_at"
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Событие дела без содержимого документов"
+}
