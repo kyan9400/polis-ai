@@ -22,44 +22,30 @@ COPY checks checks
 COPY alembic.ini .
 CMD ["python","-m","database.bootstrap"]
 
-FROM python:3.12-slim AS ocr-runtime
-RUN sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.list.d/debian.sources \
- && apt-get -o Acquire::Retries=3 update \
- && apt-get install -y --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-rus tesseract-ocr-eng \
- && rm -rf /var/lib/apt/lists/*
-
-FROM ocr-runtime AS ocr-files
-COPY infrastructure/runtime.py /runtime.py
-RUN python /runtime.py tesseract-ocr poppler-utils
-FROM scratch AS worker
-COPY --from=ocr-files /runtime /
-ENV PATH=/usr/local/bin:/usr/bin:/bin LANG=C.UTF-8
+# В OCR и резервном копировании нет клиента Kafka. Остальные версии и хеши общие с API.
+FROM python:3.12-alpine3.24@sha256:c5ba3deef00c7758561a0f03c26f44f10589263d40e732b8748e0d1f38f6dd89 AS auxiliary
+COPY requirements.lock /tmp/
+RUN addgroup -g 10001 polis && adduser -D -H -u 10001 -G polis polis && apk upgrade --no-cache
+RUN awk '/^[^[:space:]]/ {skip=($0 ~ /^confluent-kafka==/)} !skip' /tmp/requirements.lock > /tmp/aux.lock \
+ && pip install --no-cache-dir --require-hashes --only-binary=:all: -r /tmp/aux.lock \
+ && pip check
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HOME=/tmp
 WORKDIR /app
-ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 OMP_THREAD_LIMIT=1
-COPY --from=deps /install /usr/local
+
+FROM auxiliary AS worker
+RUN apk add --no-cache --upgrade tesseract-ocr tesseract-ocr-data-eng tesseract-ocr-data-rus poppler-utils
+ENV OMP_THREAD_LIMIT=1
 COPY apps apps
 USER 10001:10001
-RUN ["tesseract","--list-langs"]
-RUN ["pdftotext","-v"]
+RUN tesseract --list-langs | grep -qx rus && pdftotext -v && python -c "import apps.worker"
 CMD ["python","-m","apps.worker"]
 
-FROM restic/restic:0.18.0@sha256:4cf4a61ef9786f4de53e9de8c8f5c040f33830eb0a10bf3d614410ee2fcb6120 AS restic
-FROM python:3.12-slim AS pg-files
-RUN sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.list.d/debian.sources \
- && apt-get -o Acquire::Retries=3 update \
- && apt-get install -y --no-install-recommends postgresql-client-17
-COPY infrastructure/runtime.py /runtime.py
-RUN python /runtime.py postgresql-client-17
-FROM scratch AS recovery
-COPY --from=pg-files /runtime /
-COPY --from=deps /install /usr/local
+FROM restic/restic:0.20.0@sha256:93999df80d4ac6cb148e82d2ef1fe6a81996f17ff535e772723538211b31555a AS restic
+FROM auxiliary AS recovery
+RUN apk add --no-cache --upgrade postgresql17-client
 COPY --from=restic /usr/bin/restic /usr/local/bin/restic
-ENV PATH=/usr/lib/postgresql/17/bin:/usr/local/bin:/usr/bin LANG=C.UTF-8 PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HOME=/tmp
-WORKDIR /app
 COPY apps apps
 USER 10001:10001
-RUN ["pg_dump","--version"]
-RUN ["pg_restore","--version"]
-RUN ["restic","version"]
+RUN pg_dump --version && pg_restore --version && restic version && python -c "import apps.recovery"
 ENTRYPOINT ["python","-m","apps.recovery"]
 CMD ["backup"]
