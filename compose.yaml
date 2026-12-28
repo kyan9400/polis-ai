@@ -5,6 +5,17 @@ x-app: &app
   security_opt: ["no-new-privileges:true"]
   mem_limit: 384m
 services:
+  scanner:
+    image: clamav/clamav@sha256:46eb6eaa5c37f92e472b9347090a5bb09f6d2ed57a0fce36af0843ddea98eddd
+    mem_limit: 2600m
+    environment:
+      CLAMAV_STARTUP_TIMEOUT: "600"
+    healthcheck:
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 30s
+      timeout: 12s
+      retries: 20
+    volumes: [signatures:/var/lib/clamav]
   db:
     image: pgvector/pgvector:0.8.0-pg17
     mem_limit: 512m
@@ -86,7 +97,7 @@ services:
     <<: *app
     image: polis-tools:dev
     build: {context: ., target: tools}
-    secrets: [admin, reader, storage, web, accounts]
+    secrets: [admin, reader, storage, web, accounts, files_key]
     depends_on:
       db: {condition: service_healthy}
       kafka: {condition: service_healthy}
@@ -94,9 +105,10 @@ services:
   api:
     <<: *app
     image: polis-api:dev
+    mem_limit: 640m
     build: {context: ., target: api}
     ports: ["127.0.0.1:${POLIS_PORT:-8113}:8000"]
-    secrets: [reader, web, jwt]
+    secrets: [reader, web, jwt, files_key]
     environment:
       POLIS_LOCAL_HTTP: "1"
     depends_on:
@@ -108,6 +120,7 @@ services:
       timeout: 7s
       retries: 15
 volumes:
+  signatures:
   files:
   models:
   events:
@@ -119,3 +132,4 @@ secrets:
   web: {file: .secrets/web}
   jwt: {file: .secrets/jwt}
   accounts: {file: .secrets/accounts.json}
+  files_key: {file: .secrets/files_key}
