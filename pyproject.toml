@@ -4,9 +4,17 @@ version = "0.3.0"
 description = "Первичная проверка страховых обращений"
 requires-python = ">=3.12,<3.13"
 dependencies = [
-  "fastapi>=0.120,<1", "uvicorn>=0.34,<1", "psycopg[binary]>=3.3,<4",
-  "alembic>=1.16,<2", "sqlalchemy>=2,<3", "redis>=6,<9", "confluent-kafka>=2.8,<3",
-  "httpx>=0.28,<1", "minio==7.2.18"
+  "fastapi>=0.120,<1",
+  "uvicorn>=0.34,<1",
+  "psycopg[binary]>=3.3,<4",
+  "alembic>=1.16,<2",
+  "sqlalchemy>=2,<3",
+  "redis>=6,<9",
+  "confluent-kafka>=2.8,<3",
+  "httpx>=0.28,<1",
+  "minio==7.2.18",
+  "pyjwt>=2.10,<3",
+  "argon2-cffi>=25,<26",
 ]
 
 [dependency-groups]

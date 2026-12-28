@@ -10,3 +10,4 @@
 !checks/**
 !alembic.ini
 **/__pycache__
+apps/web/
