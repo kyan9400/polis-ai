@@ -1,3 +1,4 @@
+import { api, me, profile, signout, start } from "./access.js";
 import "@fontsource-variable/manrope";
 import "./style.css";
 import {
@@ -65,34 +66,7 @@ const symbols = [
 const states = ["Новое", "В работе", "Уточнение", "Готово", "У эксперта"];
 const staff = ["Анна Смирнова", "Илья Белов", "Ольга Орлова"];
 const titles = ["Заявление о ДТП", "Страховой полис", "Описание повреждений"];
-const names =
-  "Алексей Волков,Мария Соколова,Дмитрий Орлов,Елена Кузнецова,Михаил Петров,Ирина Лебедева,Андрей Морозов,Вера Васильева,Павел Сидоров,Олег Минин,Яна Фомина,Никита Жуков,Лев Романов,Алла Зайцева,Иван Крылов,Артур Котов,Ольга Новикова,Антон Белов,Вадим Сергеев,Олеся Попова,Юрий Власов,Максим Цветков,Виктор Носов,Руслан Рыбаков,Игорь Борисов,Анна Игнатьева,Инна Семёнова,Любовь Павлова,Лидия Фролова,Илья Исаев,Юлия Киселёва,Роман Громов".split(
-    ",",
-  );
-const pad = (n) => String(n).padStart(2, "0");
-const seed = () =>
-  names
-    .map((name, i) => ({
-      name,
-      id: "ДТП-" + String(i === 0 ? 17 : i === 16 ? 1 : i + 1).padStart(3, "0"),
-      state: [
-        1, 2, 1, 0, 4, 1, 2, 0, 0, 1, 1, 2, 0, 1, 4, 1, 2, 1, 3, 3, 0, 3, 2, 3,
-        3, 0, 1, 3, 2, 3, 0, 3,
-      ][i],
-      owner: i % 3,
-      day: 21 + Math.floor(i / 6),
-      time: ["09:30", "10:00", "10:15", "12:00", "13:30", "15:00"][i % 6],
-      docs: i % 5 === 0 || [1, 6, 11, 16, 22, 28].includes(i) ? 2 : 3,
-      uncertain: [0, 2, 5, 8, 13, 16, 26].includes(i),
-      date: [0, 2, 5, 8, 13, 16, 26].includes(i) ? "15.12.2025" : "15.12.2026",
-      events: [],
-    }))
-    .map((c) => ({ ...c, docs: c.state === 3 ? 3 : c.docs }));
-let list;
-try {
-  list = JSON.parse(localStorage.getItem("polis-demo-v4"));
-} catch {}
-list ||= seed();
+let list = [];
 let specialist = false,
   p = 0,
   claim,
@@ -107,13 +81,6 @@ let specialist = false,
   tab = 0,
   modal = $("dialog"),
   timer;
-const save = () => {
-  try {
-    localStorage.setItem("polis-demo-v4", JSON.stringify(list));
-  } catch {
-    notify("Хранилище недоступно. Изменения действуют до перезагрузки.");
-  }
-};
 const notify = (t) => {
   clearTimeout(timer);
   $("#toast").textContent = t;
@@ -139,7 +106,10 @@ const avatar = (c) =>
   )}</span>`;
 const heading = (t, sub, extra = "") =>
   `<section class="heading"><div><h1 tabindex="-1">${t}</h1><div class="sub">${sub}</div></div>${extra}</section>`;
-const add = () => btn("new", icon(Plus) + "Новое дело", "primary");
+const add = () =>
+  me.role !== "operator"
+    ? ""
+    : btn("new", icon(Plus) + "Новое дело", "primary");
 const reset = () => {
   q = state = due = owner = check = "";
   tab = 0;
@@ -152,9 +122,14 @@ const openPage = (i) => {
   window.scrollTo(0, 0);
   $("h1").focus({ preventScroll: true });
 };
-const openCase = (id, d = 0) => {
-  specialist = false;
-  claim = list.find((c) => c.id === id);
+const openCase = async (id, d = 0) => {
+  try {
+    claim = await api("claims/" + encodeURIComponent(id));
+    sync(claim);
+  } catch (e) {
+    notify(e.message);
+    return;
+  }
   doc = d;
   sheet = d === 0 && claim.uncertain ? 2 : 1;
   zoom = 100;
@@ -169,16 +144,11 @@ function render() {
 <div class="body"><header>${btn("menu", icon(Menu, 23), "hamb", "Меню")}<form id="search">${icon(Search)}<input type="search" aria-label="Поиск по делам" placeholder="Поиск по номеру дела или ФИО" value="${esc(q)}"><kbd>Ctrl K</kbd></form>
 ${btn("alerts", icon(Bell, 21), "bell", "Уведомления")}${btn(
       "profile",
-      (specialist && claim
-        ? '<span class="avatar me">' +
-          staff[claim.owner]
-            .split(" ")
-            .map((x) => x[0])
-            .join("") +
-          "</span><span>" +
-          staff[claim.owner] +
-          "<small>Специалист</small></span>"
-        : '<span class="avatar me">АС</span><span>Анна Смирнова<small>Оператор</small></span>') +
+      '<span class="avatar me">' +
+        esc(me.login[0].toUpperCase()) +
+        "</span><span>" +
+        profile() +
+        "</span>" +
         icon(ChevronDown, 16),
       "profile",
       "Профиль",
@@ -250,7 +220,7 @@ function ring() {
   const data = outcomes.map((_, i) => count((c) => risk(c) === i));
   return `<section class="panel summary"><h2>${icon(Sparkles, 19)}Проверка ИИ${btn("p3", icon(ArrowUpRight), "", "Открыть проверки")}</h2><div class="ring"><svg viewBox="0 0 120 120" aria-hidden="true">${data
     .map((n, i) => {
-      const a = (n / list.length) * 100;
+      const a = (n / (list.length || 1)) * 100;
       const s = `<circle class="r${i}" cx="60" cy="60" r="52" pathLength="100" stroke-dasharray="${Math.max(0, a - 1.2)} 100" stroke-dashoffset="${-start}"/>`;
       start += a;
       return s;
@@ -263,11 +233,6 @@ function activity() {
   return list
     .flatMap((c) => c.events.map((e) => ({ ...e, id: c.id })))
     .sort((a, b) => b.ts - a.ts)
-    .concat([
-      { id: "ДТП-017", t: "Нужна сверка даты", time: "10:24" },
-      { id: "ДТП-002", t: "Запрошено уточнение", time: "10:12" },
-      { id: "ДТП-004", t: "Дело зарегистрировано", time: "09:56" },
-    ])
     .slice(0, 4)
     .map((e, i) =>
       btn(
@@ -281,7 +246,15 @@ function activity() {
 function dashboard() {
   const rows = list
     .filter(
-      (c) => c.state !== 3 && (!tab || (tab === 1 ? late(c) : c.owner === 0)),
+      (c) =>
+        c.state !== 3 &&
+        (!tab ||
+          (tab === 1
+            ? late(c)
+            : c.owner ===
+              ["specialist", "second", "third"].indexOf(
+                me.login.replace(/2$/, ""),
+              ))),
     )
     .sort((a, b) => a.day - b.day || a.time.localeCompare(b.time));
   return (
@@ -291,7 +264,7 @@ function dashboard() {
       add(),
     ) +
     metrics() +
-    `<div class="columns"><section class="panel queue"><h2>Очередь дел ${btn("p1", "Весь реестр" + icon(ArrowRight, 16), "link")}</h2><div class="tabs">${["Все", "Просроченные", "Мои дела"].map((t, i) => btn("tab" + i, t, tab === i ? "chosen" : "")).join("")}</div>${table(rows.slice(0, 8))}</section><div class="side">${ring()}<section class="panel"><h2>Последние действия</h2>${activity()}</section></div></div>`
+    `<div class="columns"><section class="panel queue"><h2>Очередь дел ${btn("p1", "Весь реестр" + icon(ArrowRight, 16), "link")}</h2><div class="tabs">${["Все", "Просроченные"].map((t, i) => btn("tab" + i, t, tab === i ? "chosen" : "")).join("")}</div>${table(rows.slice(0, 8))}</section><div class="side">${ring()}<section class="panel"><h2>Последние действия</h2>${activity()}</section></div></div>`
   );
 }
 
@@ -310,9 +283,7 @@ function registry() {
   return (
     heading(
       pages[p],
-      p === 3
-        ? "Учебные результаты · Правила № 1"
-        : "Отдел урегулирования ДТП · Москва",
+      p === 3 ? "Учебные результаты · Правила № 1" : esc(me.department),
       p === 1 ? add() : "",
     ) +
     `<section class="panel"><div class="tools">${icon(SlidersHorizontal)}${select("state", states, state, "Все статусы")}${select("due", ["Просрочено", "Сегодня"], due, "Все сроки")}${select("owner", staff, owner, "Все сотрудники")}${select("check", outcomes, check, "Все проверки")}${btn("reset", "Сбросить", "link")}</div><h2>Найдено дел · ${rows.length}</h2>${
@@ -367,7 +338,9 @@ function analytics() {
   );
 }
 function viewer(c) {
-  const policy = "ДЕМО-" + (108 + Number(c.id.slice(-3)));
+  const policy =
+    "ДЕМО-" +
+    (c.id.length === 7 ? 108 + Number(c.id.slice(-3)) : c.id.slice(-5));
   return `<section class="panel"><div class="tools">${titles
     .slice(0, c.docs)
     .map((t, i) => btn("doc" + i, t, i === doc ? "primary" : "outline"))
@@ -390,7 +363,7 @@ function detail() {
 <div class="note ${risk(c) === 1 ? "warn" : ""}"><b>${c.uncertain ? "Сверьте дату ДТП" : risk(c) === 1 ? "Дата отличается от источника" : "Дата подтверждена"}</b><p>${c.date} · ${c.uncertain ? "Уверенность 72 %" : c.reason ? "Исправлено вручную" : "Уверенность 98 %"}</p>${btn("source", "Заявление, стр. 2" + icon(ArrowUpRight, 16), "link")}</div>
 <p>${btn("doc1", "Полис, стр. 1" + icon(ArrowUpRight, 16), "link")}<br>01.01.2026 — 31.12.2026</p>
 <p>${c.docs === 2 ? "Нет описания повреждений" : "Все три документа получены"}</p>${c.id === "ДТП-017" ? "<small>Копия полиса исключена как повтор.</small>" : ""}
-<hr>${btn("role", specialist ? "Вернуться к роли оператора" : "Перейти в режим специалиста", "link")}${specialist ? `${btn("edit", "Сверить и исправить дату", "outline")}${c.docs < 3 ? btn("draft", c.draft ? "Открыть черновик" : "Подготовить запрос", "primary") : ""}<button class="primary" data-a="ready" ${risk(c) || c.state === 3 ? "disabled" : ""}>${c.state === 3 ? "Дело готово" : "Подтвердить готовность"}</button>${risk(c) ? "<small>Сначала устраните замечания.</small>" : ""}` : "<small>Исправления и подготовка запроса доступны специалисту.</small>"}</section></div>`
+<hr>${specialist ? `${c.uncertain ? btn("edit", "Сверить и исправить дату", "outline") : ""}${c.docs < 3 ? btn("draft", c.draft ? "Открыть черновик" : "Подготовить запрос", "primary") : ""}<button class="primary" data-a="ready" ${risk(c) || c.state === 3 ? "disabled" : ""}>${c.state === 3 ? "Дело готово" : "Подтвердить готовность"}</button>${risk(c) ? "<small>Сначала устраните замечания.</small>" : ""}` : "<small>Исправления и подготовка запроса доступны специалисту.</small>"}</section></div>`
   );
 }
 function popup(t, body) {
@@ -398,34 +371,46 @@ function popup(t, body) {
   modal.setAttribute("aria-labelledby", "modalTitle");
   modal.showModal();
 }
-function log(c, t, reason = "") {
-  c.events.unshift({
-    t,
-    reason,
-    time: new Date().toLocaleTimeString("ru", {
-      hour: "2-digit",
-      minute: "2-digit",
+function sync(item) {
+  const index = list.findIndex((c) => c.id === item.id);
+  if (index < 0) list.unshift(item);
+  else list[index] = item;
+  claim = item;
+}
+async function change(action, value = "") {
+  sync(
+    await api("claims/" + encodeURIComponent(claim.id), "PATCH", {
+      action,
+      value,
+      revision: claim.revision,
     }),
-    ts: Date.now(),
-  });
-  save();
+  );
 }
 function form(t, fields, submit, fn) {
   popup(
     t,
     `<form id="action">${fields}<p role="alert"></p><button class="primary">${submit}</button></form>`,
   );
-  $("#action").onsubmit = (e) => {
+  $("#action").onsubmit = async (e) => {
     e.preventDefault();
     const v = Object.fromEntries(new FormData(e.target));
-    const error = fn(v);
+    let error;
+    const submit = e.target.querySelector("button");
+    submit.disabled = true;
+    try {
+      error = await fn(v);
+    } catch (err) {
+      error = err.message;
+    } finally {
+      submit.disabled = false;
+    }
     if (error) {
       $("#action p[role=alert]").textContent = error;
       return;
     }
     modal.close();
     render();
-    notify("Изменения сохранены на этом устройстве");
+    notify("Изменения сохранены");
   };
 }
 document.onchange = (e) => {
@@ -457,12 +442,12 @@ document.onkeydown = (e) => {
   }
   if ((e.ctrlKey || e.metaKey) && e.code === "KeyK" && !modal.open) {
     e.preventDefault();
-    $("#search input").focus();
+    $("#search input")?.focus();
   }
 };
-document.onclick = (e) => {
+document.onclick = async (e) => {
   const a = e.target.closest("button")?.dataset.a;
-  if (!a) return;
+  if (!a || !$(".body")) return;
   if (a === "menu") {
     const visible = document.body.classList.toggle("show");
     $(".body").inert = visible;
@@ -504,20 +489,21 @@ document.onclick = (e) => {
     window.scrollTo(0, 0);
     return;
   }
-  if (a === "profile" && specialist && claim)
-    return popup(
-      staff[claim.owner],
-      "<p>Специалист · Учебный режим</p>Доступны сверка даты и подготовка запроса.",
-    );
   if (a === "profile")
-    popup(
-      "Анна Смирнова",
-      "<p>Оператор · Москва</p>Отдел урегулирования ДТП. В карточке доступны учебные действия назначенного специалиста.",
+    return popup(
+      "Мой профиль",
+      "<p>" +
+        profile() +
+        "</p><p>Сеанс до " +
+        new Date(me.expires_at).toLocaleTimeString("ru-RU") +
+        "</p>" +
+        btn("logout", "Выйти", "primary"),
     );
+  if (a === "logout") return signout().catch((e) => notify(e.message));
   if (a === "help")
     popup(
       "Учебный стенд",
-      "<p>Найдите ДТП-017 через поиск. Сверьте дату на второй странице с результатом распознавания. Укажите причину исправления и подготовьте запрос.</p><p>Используются вымышленные данные. Изменения хранятся в браузере. Отправка сообщений отключена.</p>",
+      "<p>Найдите ДТП-017 через поиск. Сверьте дату на второй странице с результатом распознавания. Укажите причину исправления и подготовьте запрос.</p><p>Используются вымышленные данные. Изменения сохраняются в учебной базе. Отправка сообщений отключена.</p>",
     );
   if (a === "alerts") popup("Уведомления", activity());
   if (a === "new")
@@ -529,26 +515,12 @@ document.onclick = (e) => {
           .join("") +
         '</select></label><label>Срок сегодня, с 10:30<input type="time" required min="10:30" name="time" value="17:00"></label>',
       "Зарегистрировать",
-      (v) => {
+      async (v) => {
         if (!/^[а-яё -]{2,48}$/i.test(v.name.trim()))
           return "Введите имя кириллицей.";
-        const item = {
-          id: "ДТП-" + String(list.length + 1).padStart(3, "0"),
-          state: 0,
-          name: v.name.trim(),
-          owner: +v.owner,
-          time: v.time,
-          day: 21,
-          docs: 2,
-          date: "15.12.2026",
-          events: [],
-        };
-        list.unshift(item);
-        log(item, "Дело зарегистрировано");
+        sync(await api("claims", "POST", { ...v, owner: +v.owner }));
         reset();
         p = 1;
-        specialist = false;
-        claim = item;
         doc = 0;
         sheet = 1;
         zoom = 100;
@@ -569,12 +541,6 @@ document.onclick = (e) => {
     $(".audit").scrollIntoView();
     return;
   }
-  if (a === "role") {
-    specialist = !specialist;
-    render();
-    $("[data-a=role]").focus();
-    return;
-  }
   if (!specialist && ["ready", "edit", "draft"].includes(a)) return;
   if (a === "edit")
     form(
@@ -583,17 +549,13 @@ document.onclick = (e) => {
         c.date.split(".").reverse().join("-") +
         '"></label><label>Причина исправления<input name="reason" required maxlength="120" placeholder="Ошибка распознавания"></label>',
       "Сохранить правку",
-      (v) => {
+      async (v) => {
         if (!v.reason.trim()) return "Укажите причину исправления.";
         const d = v.date.split("-").reverse().join(".");
         if (d !== "15.12.2026")
           return "Дата не совпадает с заявлением. Сверьте вторую страницу.";
         if (d === c.date && !c.uncertain) return "Дата уже подтверждена.";
-        const prev = c.date;
-        c.date = d;
-        c.uncertain = false;
-        c.reason = v.reason;
-        log(c, prev + " → " + d, v.reason);
+        await change("edit", v.reason);
       },
     );
   if (a === "draft" && c.docs === 2)
@@ -608,16 +570,18 @@ document.onclick = (e) => {
         ) +
         "</textarea></label><small>Сообщение не отправляется.</small>",
       "Сохранить черновик",
-      (v) => {
+      async (v) => {
         if (!v.text.trim()) return "Заполните текст запроса.";
-        c.draft = v.text;
-        c.state = 2;
-        log(c, "Черновик сохранён");
+        await change("draft", v.text);
       },
     );
   if (a === "ready" && !risk(c)) {
-    c.state = 3;
-    log(c, "Готовность подтверждена");
+    try {
+      await change("ready");
+    } catch (e) {
+      notify(e.message);
+      return;
+    }
     render();
   }
   if (a === "export") {
@@ -656,4 +620,8 @@ document.onclick = (e) => {
     } else $('[data-a="' + a + '"]').focus({ preventScroll: true });
   }
 };
-render();
+start(async () => {
+  specialist = me.role === "specialist";
+  list = await api("claims");
+  render();
+});
