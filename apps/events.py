@@ -3,7 +3,7 @@
 import json
 import logging
 import time
-from datetime import UTC
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
@@ -94,7 +94,13 @@ def parse_id(raw: bytes | None) -> UUID | None:
         return None
 
 
-def accept(db: DB, message: Any, department: UUID | None, destination: str | None) -> None:
+def accept(
+    db: DB,
+    message: Any,
+    department: UUID | None,
+    destination: str | None,
+    since: datetime | None = None,
+) -> None:
     raw = message.value()
     eid = parse_id(raw)
     with db.transaction():
@@ -106,10 +112,14 @@ def accept(db: DB, message: Any, department: UUID | None, destination: str | Non
                 (message.partition(), message.offset()),
             )
             return
+        if since is None or row["created_at"] < since:
+            destination = None
         db.execute("SELECT accept_event(%s,%s,%s)", (eid, department, destination))
 
 
-def consume(department: UUID | None, destination: str | None) -> None:
+def consume(
+    department: UUID | None, destination: str | None, since: datetime | None = None
+) -> None:
     client = Consumer(
         {
             "bootstrap.servers": "kafka:9092",
@@ -128,7 +138,7 @@ def consume(department: UUID | None, destination: str | None) -> None:
                     continue
                 if message.error():
                     raise RuntimeError("Ошибка чтения Kafka")
-                accept(db, message, department, destination)
+                accept(db, message, department, destination, since)
                 result = client.commit(message=message, asynchronous=False)
                 if not result or any(p.error for p in result):
                     raise RuntimeError("Ошибка подтверждения позиции Kafka")
