@@ -3,7 +3,9 @@
 import json
 import os
 import re
+from time import perf_counter
 from typing import Literal
+from uuid import uuid4
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -267,6 +269,7 @@ def answer(user: Access, row: Row, body: Prompt) -> Row:
     "/claims/{number}/assistant", summary="Поиск, ответ с источниками, разбор дела или черновик"
 )
 def assistant(number: str, body: Prompt, user: User, request: Request, response: Response) -> Row:
+    started = perf_counter()
     response.headers["Cache-Control"] = "no-store"
     if body.mode == "draft":
         user.require("specialist")
@@ -294,4 +297,18 @@ def assistant(number: str, body: Prompt, user: User, request: Request, response:
         }[body.mode],
         row["id"],
     )
+    if body.mode == "answer":
+        aid = uuid4()
+        user.db.execute(
+            """INSERT INTO answer_stats(id,claim_id,actor,cited,elapsed_ms)
+               VALUES(%s,%s,%s,%s,%s)""",
+            (
+                aid,
+                row["id"],
+                user.uid,
+                bool(result["sources"]),
+                round((perf_counter() - started) * 1000),
+            ),
+        )
+        result["answer_id"] = str(aid)
     return dict(result, revision=body.revision)
