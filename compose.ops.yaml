@@ -1,0 +1,76 @@
+x-recovery: &recovery
+  image: polis-recovery:dev
+  build: {context: ., target: recovery}
+  read_only: true
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  mem_limit: 640m
+  cpus: 1
+  tmpfs: ["/tmp:size=512m,mode=1777"]
+  environment:
+    RESTIC_REPOSITORY: /vault
+    GOMAXPROCS: "2"
+  volumes: [./.recovery:/vault]
+services:
+  web:
+    image: polis-web:dev
+    build: ./apps/web
+    ports: ["127.0.0.1:8413:8080"]
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    tmpfs: ["/tmp:size=32m,mode=1777"]
+    mem_limit: 96m
+    depends_on:
+      api: {condition: service_started}
+  backup:
+    <<: *recovery
+    profiles: [maintenance]
+    secrets: [admin,storage,restic]
+  restore:
+    <<: *recovery
+    profiles: [drill]
+    networks: [drill]
+    secrets: [restore_admin,restore_storage,restic]
+    command: ["snapshots"]
+  restore-db:
+    profiles: [drill]
+    networks: [drill]
+    image: pgvector/pgvector:0.8.0-pg17
+    mem_limit: 512m
+    environment:
+      POSTGRES_DB: polis
+      POSTGRES_PASSWORD_FILE: /run/secrets/restore_admin
+    secrets: [restore_admin]
+    tmpfs: ["/var/lib/postgresql/data:size=320m"]
+    healthcheck:
+      test: ["CMD","pg_isready","-U","postgres","-d","polis"]
+      interval: 3s
+      retries: 50
+  restore-files:
+    profiles: [drill]
+    networks: [drill]
+    image: chainguard/minio@sha256:a983f12acfd924339915814eac52147034055aaf58d3f1374f1f51dd4a1bc8e9
+    command: ["server","/data"]
+    tmpfs: ["/data:size=2g,uid=65532,gid=65532"]
+    mem_limit: 640m
+    secrets: [restore_storage]
+    environment:
+      MINIO_ROOT_USER: polisstorage
+      MINIO_ROOT_PASSWORD_FILE: /run/secrets/restore_storage
+      MINIO_BROWSER: "off"
+      HOME: /tmp
+  load:
+    profiles: [load]
+    image: grafana/k6:2.3.0@sha256:9c2dee7f8ed74d317e4027c06a10f169b625638189de8d4555d0b3486a5aeb34
+    command: ["run","/test/read.js"]
+    volumes: [./infrastructure/load:/test:ro]
+    secrets: [accounts]
+    mem_limit: 256m
+    cpus: 0.5
+networks:
+  drill: {internal: true}
+secrets:
+  restic: {file: .secrets/restic}
+  restore_admin: {file: .secrets/restore_admin}
+  restore_storage: {file: .secrets/restore_storage}
