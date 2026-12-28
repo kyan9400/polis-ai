@@ -5,6 +5,10 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
+      stage_host:
+        description: Домен тестового стенда для заявки Argo CD
+        type: string
+        default: polis.example.invalid
       publish:
         description: Опубликовать проверенные образы в GHCR
         type: boolean
@@ -14,10 +18,39 @@ permissions:
   contents: read
 
 jobs:
+  infrastructure:
+    name: Проверка Terraform и Kubernetes
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.12.2
+          terraform_wrapper: false
+      - name: Проверка плана без обращения к облаку
+        working-directory: infrastructure/cloud
+        run: |
+          terraform fmt -check
+          terraform init -backend=false -lockfile=readonly
+          terraform validate
+          terraform test
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.18.6
+      - name: Проверка шаблонов и политик
+        run: |
+          helm lint infrastructure/k8s --strict -f infrastructure/test-values.yaml
+          helm template polis infrastructure/k8s -f infrastructure/test-values.yaml > /tmp/render.yaml
+          python -m pip install uv==0.13.9
+          uv run --no-project --with kubernetes-validate==1.33.1 --with pyyaml python infrastructure/validate.py /tmp/render.yaml
+
   verify:
     name: Проверка кода и изолированного стенда
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -79,9 +112,28 @@ jobs:
           POLIS_VERIFY=1 node recognition.test.mjs
           POLIS_ASSISTANT=1 node recognition.test.mjs
           POLIS_WRITE_TEST=1 npm test
+      - name: Проверка прокси и нагрузки через k6
+        run: |
+          ops=(docker compose -f compose.yaml -f compose.ops.yaml)
+          "${ops[@]}" build web
+          "${ops[@]}" up -d --no-deps web
+          curl --retry 8 --retry-connrefused --fail http://127.0.0.1:8413/healthz
+          "${ops[@]}" run --rm --no-deps -T load
+      - name: Восстановление в изолированном контуре
+        run: |
+          ops=(docker compose -f compose.yaml -f compose.ops.yaml)
+          sudo install -d -o 10001 -g 10001 -m 700 .recovery
+          "${ops[@]}" build backup
+          "${ops[@]}" run --rm --no-deps -T backup init
+          "${ops[@]}" run --rm --no-deps -T backup backup
+          "${ops[@]}" run --rm --no-deps -T backup check
+          id=$("${ops[@]}" run --rm --no-deps -T --entrypoint restic -e RESTIC_PASSWORD_FILE=/run/secrets/restic backup snapshots --no-cache --json | jq -er '.[0].id')
+          "${ops[@]}" up -d --wait --wait-timeout 180 restore-db restore-files
+          "${ops[@]}" run --rm --no-deps -T restore restore "$id"
+          test "$("${ops[@]}" exec -T restore-db psql -U postgres -d polis -Atc 'SELECT count(*) FROM polis.versions')" -gt 0
       - name: Проверка образов на критические уязвимости
         run: |
-          for service in api tools worker; do
+          for service in api tools worker web recovery; do
             docker save -o "$service.tar" "polis-$service:dev"
             docker run --rm -v "$PWD/$service.tar:/scan.tar:ro" anchore/grype:v0.124.0 docker-archive:/scan.tar --fail-on critical
           done
@@ -97,10 +149,10 @@ jobs:
         run: docker compose ps -a
       - name: Удаление временного стенда в CI
         if: always()
-        run: docker compose down -v
+        run: docker compose -f compose.yaml -f compose.ops.yaml --profile '*' down -v
   release:
     name: Публикация по явному запросу
-    needs: verify
+    needs: [verify, infrastructure]
     if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -108,17 +160,30 @@ jobs:
       packages: write
       contents: read
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           name: containers
       - name: Отправка проверенных образов с меткой коммита
         env:
+          HOST: ${{ inputs.stage_host }}
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          for service in api tools worker; do
+          for service in api tools worker web recovery; do
             docker load -i "$service.tar"
             target="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/polis-$service:$GITHUB_SHA"
             docker tag "polis-$service:dev" "$target"
             docker push "$target"
+            digest=$(docker image inspect "$target" --format '{{index .RepoDigests 0}}' | cut -d@ -f2)
+            echo "$service $digest" >> digests.txt
           done
+          python infrastructure/release.py "${GITHUB_REPOSITORY,,}" "$GITHUB_SHA" "$HOST" digests.txt > polis-stage.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: polis-gitops
+          path: |
+            polis-stage.json
+            digests.txt
