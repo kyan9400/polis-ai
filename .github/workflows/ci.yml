@@ -52,6 +52,8 @@ jobs:
           docker compose run --rm --no-deps migrate python -m checks.smoke
           docker compose exec -T db psql -X -U postgres -d polis -f /tmp/checks/access.sql
           POLIS_TEST_REVOKE=1 uv run --locked python -m checks.access
+          timeout 600 bash -c 'until docker compose exec -T scanner clamdcheck.sh; do sleep 8; done'
+          uv run --locked python -m checks.documents
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -63,6 +65,7 @@ jobs:
           npm ci
           npx playwright install --with-deps chromium
           npm run build
+          node files.test.mjs
           POLIS_WRITE_TEST=1 npm test
       - name: Проверка образов на критические уязвимости
         run: |

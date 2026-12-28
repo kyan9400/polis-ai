@@ -19,7 +19,7 @@ try {
       reducedMotion: "reduce",
     });
     const page = await context.newPage();
-    page.setDefaultTimeout(45000);
+    page.setDefaultTimeout(Number(process.env.POLIS_BROWSER_TIMEOUT || 45000));
     page.on("pageerror", (e) => errors.push(e.message));
     page.on("console", (m) => {
       if (m.type() === "error" && !m.text().includes("401"))
@@ -80,6 +80,15 @@ try {
     await click("minus");
     await click("doc1");
     await click("source");
+    await click("switchFiles");
+    await snap("documents");
+    assert.equal(await page.innerText(".ratio"), "2 из 3");
+    await click("upload:damage");
+    await page.waitForSelector("input[type=file]");
+    await page.keyboard.press("Escape");
+    await click("assign");
+    await page.waitForSelector("select[name=specialist]");
+    await page.keyboard.press("Escape");
     await nav(1);
     await page.selectOption("#due", "0");
     await snap("registry");
