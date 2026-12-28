@@ -13,3 +13,4 @@ __pycache__/
 infrastructure/minio/minio
 .coverage
 *.dump
+.models/
