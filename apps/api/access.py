@@ -300,11 +300,17 @@ def change(uid: UUID, body: Grant, user: User) -> Row:
 def claims(user: User) -> list[Row]:
     user.require(*READ)
     rows = user.db.execute(
-        "SELECT sample,revision FROM claims WHERE department_id=%s AND sample IS NOT NULL ORDER BY number",
+        """SELECT c.sample,c.revision,CASE WHEN NOT coalesce(k.complete,false) THEN 1
+              WHEN EXISTS(SELECT FROM findings f WHERE f.claim_id=c.id AND f.revision=c.revision
+                 AND f.evidence->>'category'='missing') THEN 2
+              WHEN EXISTS(SELECT FROM findings f WHERE f.claim_id=c.id AND f.revision=c.revision AND f.blocking) THEN 1
+              ELSE 0 END AS risk
+            FROM claims c LEFT JOIN checks k ON k.claim_id=c.id AND k.revision=c.revision
+            WHERE c.department_id=%s AND c.sample IS NOT NULL ORDER BY c.number""",
         (user.dep,),
     ).fetchall()
     user.log("Просмотр очереди")
-    return [dict(row["sample"], revision=row["revision"]) for row in rows]
+    return [dict(row["sample"], revision=row["revision"], risk=row["risk"]) for row in rows]
 
 
 def find(user: Access, number: str) -> Row:

@@ -8,11 +8,13 @@ from uuid import uuid4
 import psycopg
 from minio import Minio
 from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
 from urllib3 import PoolManager, Timeout
 
 from apps.api.settings import secret
 from apps.api.storage import BUCKET, LIMIT
 from apps.recognition import read
+from apps.verification import verify
 
 Row = dict[str, Any]
 DB = psycopg.Connection[Row]
@@ -74,15 +76,32 @@ def finish(db: DB, job: Row, result: Row | None) -> None:
                     ),
                 )
         db.execute(
-            """UPDATE jobs SET status=%s,problem=%s,detected=%s,methods=%s,token=NULL,lease_until=NULL,
+            """UPDATE jobs SET status=%s,problem=%s,detected=%s,prediction=%s,methods=%s,token=NULL,lease_until=NULL,
             next_at=now()+interval '15 seconds'*attempts
             WHERE claim_id=%s AND document_id=%s AND seq=%s""",
-            (status, note, (result or {}).get("kind"), (result or {}).get("methods"), *key),
+            (
+                status,
+                note,
+                (result or {}).get("kind"),
+                Jsonb(result["prediction"]) if result else None,
+                (result or {}).get("methods"),
+                *key,
+            ),
         )
         db.execute(
             """INSERT INTO audit_log(claim_id,revision,action,trace_id) VALUES(%s,%s,%s,%s)""",
             (key[0], job["revision"], note or "Распознавание завершено", uuid4()),
         )
+
+
+def review(db: DB) -> bool:
+    with db.transaction():
+        item = db.execute("SELECT * FROM next_review()").fetchone()
+        if not item:
+            return False
+        issues = verify(item["docs"], item["spec"])
+        db.execute("SELECT save_review(%s,%s,%s)", (item["cid"], item["rev"], Jsonb(issues)))
+        return True
 
 
 def run() -> None:
@@ -107,9 +126,11 @@ def run() -> None:
                 options="-c search_path=polis,public -c statement_timeout=15000",
             ) as db:
                 while True:
+                    reviewed = review(db)
                     job = take(db)
                     if job is None:
-                        time.sleep(3)
+                        if not reviewed:
+                            time.sleep(3)
                         continue
                     try:
                         result = read(fetch(client, job), job["mime"], job["pages"])

@@ -15,6 +15,7 @@ from starlette.concurrency import run_in_threadpool
 
 from apps.api.access import Access, Input, Row, User, boundary, find
 from apps.api.storage import BUCKET, LIMIT, QUEUE, TYPES, put, scan, storage, validate
+from apps.verification import valid
 
 router = APIRouter(prefix="/api/v1", dependencies=[Depends(boundary)])
 REQUIRED = ("application", "policy", "damage")
@@ -129,25 +130,76 @@ def documents(number: str, user: User) -> Row:
     row = find(user, number)
     versions = user.db.execute(
         """SELECT d.kind,v.seq,v.bytes,v.mime,v.pages,v.created_at,
-         j.status,j.attempts,j.detected,j.methods,j.problem,
-         COALESCE((SELECT jsonb_agg(jsonb_build_object('name',f.name,'value',f.raw_value,
+         j.status,j.attempts,j.detected,j.methods,j.problem,j.prediction,
+         COALESCE((SELECT jsonb_agg(jsonb_build_object('id',f.id,'name',f.name,'value',f.raw_value,
+            'reviews',coalesce((SELECT jsonb_agg(jsonb_build_object('value',x.value,'reason',x.reason,'author',u.subject,
+                 'time',x.created_at,'revision',x.revision) ORDER BY x.revision DESC)
+              FROM corrections x JOIN users u ON u.id=x.actor WHERE x.claim_id=f.claim_id AND x.field_id=f.id
+              AND x.revision<=%s),'[]'::jsonb),
             'page',f.page,'fragment',f.fragment,'confidence',f.confidence) ORDER BY f.page,f.name,f.raw_value)
             FROM fields f WHERE (f.claim_id,f.document_id,f.seq)=(v.claim_id,v.document_id,v.seq)), '[]') AS fields
         FROM documents d JOIN versions v ON (d.claim_id,d.id)=(v.claim_id,v.document_id)
         LEFT JOIN jobs j ON (j.claim_id,j.document_id,j.seq)=(v.claim_id,v.document_id,v.seq)
         WHERE d.claim_id=%s ORDER BY d.kind,v.seq DESC""",
-        (row["id"],),
+        (row["revision"], row["id"]),
     ).fetchall()
     pending = user.db.execute(
         "SELECT kind,created_at FROM quarantine WHERE claim_id=%s", (row["id"],)
     ).fetchall()
+    check = user.db.execute(
+        """SELECT r.label,c.complete,c.created_at,
+      coalesce((SELECT jsonb_agg(f.evidence ORDER BY f.code) FROM findings f WHERE f.claim_id=c.claim_id
+        AND f.revision=c.revision AND f.evidence IS NOT NULL),'[]'::jsonb) AS issues
+      FROM checks c JOIN rulesets r ON c.ruleset_id=r.id WHERE c.claim_id=%s AND c.revision=%s""",
+        (row["id"], row["revision"]),
+    ).fetchone()
+    if find(user, number)["revision"] != row["revision"]:
+        user.reject(409)
     user.log("Просмотр комплекта", row["id"])
     return dict(
+        verification=check,
         versions=versions,
         pending=pending,
         revision=row["revision"],
         **completeness(row["sample"], {v["kind"] for v in versions}),
     )
+
+
+class Review(Input):
+    revision: int = Field(gt=0)
+    value: str = Field(min_length=1, max_length=64)
+    reason: str = Field(min_length=3, max_length=300)
+
+
+@router.patch(
+    "/claims/{number}/fields/{field_id}", summary="Подтвердить или исправить реквизит по оригиналу"
+)
+def review_field(number: str, field_id: UUID, body: Review, user: User) -> Row:
+    user.require("specialist")
+    row = lock(user, number)
+    if row["assigned_to"] != user.uid:
+        user.reject(404)
+    if row["revision"] != body.revision:
+        user.reject(409)
+    entry = user.db.execute(
+        """SELECT f.name FROM fields f WHERE f.claim_id=%s AND f.id=%s
+      AND NOT EXISTS(SELECT FROM versions v WHERE v.claim_id=f.claim_id
+           AND v.document_id=f.document_id AND v.seq>f.seq)""",
+        (row["id"], field_id),
+    ).fetchone()
+    if not entry:
+        user.reject(404)
+    value = body.value.strip()
+    reason = body.reason.strip()
+    if len(reason) < 3 or not valid(entry["name"], value):
+        raise HTTPException(422, "Укажите корректное значение и причину сверки")
+    bump(user, row, "Сверка реквизита по оригиналу", "field.corrected")
+    user.db.execute(
+        """INSERT INTO corrections(claim_id,field_id,revision,value,reason,actor)
+        VALUES(%s,%s,%s,%s,%s,%s)""",
+        (row["id"], field_id, row["revision"], value, reason, user.uid),
+    )
+    return {"revision": row["revision"]}
 
 
 def save_upload(
