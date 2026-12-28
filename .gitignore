@@ -1,0 +1,15 @@
+.secrets/
+.env*
+!.env.example
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.log
+*.tar
+*.tfstate*
+infrastructure/minio/minio
+.coverage
+*.dump

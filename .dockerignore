@@ -1,0 +1,12 @@
+**
+!requirements.lock
+!apps/
+!apps/**
+!database/
+!database/**
+!contracts/
+!contracts/**
+!checks/
+!checks/**
+!alembic.ini
+**/__pycache__
