@@ -135,7 +135,7 @@ jobs:
         run: |
           for service in api tools worker web recovery; do
             docker save -o "$service.tar" "polis-$service:dev"
-            docker run --rm -v "$PWD/$service.tar:/scan.tar:ro" anchore/grype:v0.124.0 docker-archive:/scan.tar --fail-on critical
+            docker run --rm -v polis-grype:/db -e GRYPE_DB_CACHE_DIR=/db -v "$PWD/$service.tar:/scan.tar:ro" anchore/grype:v0.124.0 docker-archive:/scan.tar --fail-on critical
           done
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
