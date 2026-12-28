@@ -39,6 +39,8 @@ with (root / "etc/passwd").open("a") as f:
 records = []
 for record in Path("/var/lib/dpkg/status").read_text().strip().split("\n\n"):
     pkg = record.splitlines()[0].split()[1]
+    if pkg.startswith("libperl") or pkg.endswith("-perl"):
+        continue
     if not (
         pkg.startswith(("lib", "fonts-", "tesseract-ocr-"))
         or pkg
@@ -82,3 +84,4 @@ for record in Path("/var/lib/dpkg/status").read_text().strip().split("\n\n"):
         shutil.copyfile(manifest, dest)
 (root / "var/lib/dpkg/status").write_text("\n\n".join(records) + "\n")
 assert not (root / "usr/bin/perl").exists()
+assert not list((root / "usr/lib").glob("**/libperl.so*"))
