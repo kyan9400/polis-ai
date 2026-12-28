@@ -13,14 +13,16 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from apps.api.access import router
+from apps.api.assistant import router as assistant
 from apps.api.documents import router as documents
 from apps.api.settings import secret as secret
 
 app = FastAPI(
-    title="Полис", description="Проверка локального стенда", version="0.8.0", redoc_url=None
+    title="Полис", description="Проверка локального стенда", version="0.9.0", redoc_url=None
 )
 app.include_router(router)
 app.include_router(documents)
+app.include_router(assistant)
 
 
 @app.exception_handler(psycopg.OperationalError)
@@ -53,7 +55,7 @@ def postgres() -> bool:
         row = db.execute(
             "SELECT version_num, '[1,2]'::vector <-> '[1,2]'::vector FROM public.alembic_version"
         ).fetchone()
-        return row == ("0005", 0.0)
+        return row == ("0006", 0.0)
 
 
 def cache() -> bool:

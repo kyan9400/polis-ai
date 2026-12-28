@@ -193,6 +193,7 @@ def review_field(number: str, field_id: UUID, body: Review, user: User) -> Row:
     reason = body.reason.strip()
     if len(reason) < 3 or not valid(entry["name"], value):
         raise HTTPException(422, "Укажите корректное значение и причину сверки")
+    row["sample"].pop("draft", None)
     bump(user, row, "Сверка реквизита по оригиналу", "field.corrected")
     user.db.execute(
         """INSERT INTO corrections(claim_id,field_id,revision,value,reason,actor)
