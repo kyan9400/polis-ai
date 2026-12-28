@@ -97,11 +97,23 @@ services:
     <<: *app
     image: polis-tools:dev
     build: {context: ., target: tools}
-    secrets: [admin, reader, storage, web, accounts, files_key]
+    secrets: [admin, reader, storage, web, accounts, files_key, ocr, ocr_key]
     depends_on:
       db: {condition: service_healthy}
       kafka: {condition: service_healthy}
       minio: {condition: service_started}
+  worker:
+    <<: *app
+    image: polis-worker:dev
+    build: {context: ., target: worker}
+    mem_limit: 640m
+    pids_limit: 32
+    cpus: 1
+    restart: on-failure:3
+    tmpfs: ["/tmp:size=64m,noexec,nosuid,nodev"]
+    secrets: [ocr, ocr_key]
+    depends_on:
+      migrate: {condition: service_completed_successfully}
   api:
     <<: *app
     image: polis-api:dev
@@ -132,4 +144,6 @@ secrets:
   web: {file: .secrets/web}
   jwt: {file: .secrets/jwt}
   accounts: {file: .secrets/accounts.json}
+  ocr: {file: .secrets/ocr}
+  ocr_key: {file: .secrets/ocr_key}
   files_key: {file: .secrets/files_key}
