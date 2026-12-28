@@ -13,6 +13,7 @@ from minio.versioningconfig import VersioningConfig
 from psycopg import sql
 
 from apps.api.main import TOPIC, broker, secret, storage
+from database.seed import prepare
 
 PROBE_TOPIC = "polis.probe.v1"
 BUCKET = "polis-documents"
@@ -47,6 +48,7 @@ def bootstrap() -> None:
             sql.SQL("ALTER ROLE polis_api PASSWORD {}").format(sql.Literal(secret("reader")))
         )
         db.execute("GRANT SELECT ON public.alembic_version TO polis_api")
+        prepare(db)
     print("Схема и роль проверки готовы.")
     wait(storage, "MinIO")
     client = objects()
