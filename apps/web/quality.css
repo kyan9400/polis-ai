@@ -1,0 +1,137 @@
+#quality {
+  margin: 28px 0 32px;
+}
+.qtop,
+.qtop > div,
+.qlegend,
+#quality dl div,
+#quality h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: space-between;
+}
+.qtop {
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.qtop h2 {
+  padding: 0;
+}
+.qtop h2,
+#quality h3,
+#quality dd {
+  margin: 0;
+}
+.qtop select {
+  padding: 9px 12px;
+  border: 1px solid #c7d6da;
+  border-radius: 9px;
+  background: white;
+}
+.qcards,
+.qgrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.qgrid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+#quality article {
+  min-height: 0;
+  width: auto;
+  box-shadow: none;
+  line-height: 1.45;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 22px;
+}
+#quality h3 {
+  font-size: 15px;
+  justify-content: start;
+}
+#quality h3 svg {
+  color: var(--teal);
+}
+#quality strong {
+  display: block;
+  font-size: 32px;
+  letter-spacing: -0.03em;
+  margin: 12px 0;
+}
+#quality small,
+#quality details {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.55;
+}
+#quality summary {
+  cursor: pointer;
+  color: var(--teal);
+  font-weight: 750;
+  width: fit-content;
+}
+.qbar {
+  height: 7px;
+  background: #e4eeef;
+  border-radius: 7px;
+  overflow: hidden;
+  margin-bottom: 10px;
+}
+.qbar.hasjobs {
+  background: #bd543e;
+}
+.qbar i {
+  border-radius: 0;
+  display: block;
+  background: var(--teal);
+  height: 100%;
+}
+.qlegend {
+  margin-bottom: 14px;
+}
+.qlegend b,
+#quality dd {
+  font-weight: 800;
+}
+.qlegend span:last-child {
+  color: #953d29;
+}
+#quality dl div {
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+}
+#quality dd {
+  white-space: nowrap;
+}
+.vote {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 12px;
+}
+@media (max-width: 760px) {
+  .qcards,
+  .qgrid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+  #quality article {
+    padding: 16px;
+  }
+  #quality strong {
+    font-size: 26px;
+    margin: 6px 0;
+  }
+  .qtop > div {
+    flex-wrap: wrap;
+  }
+  #quality dl {
+    font-size: 13px;
+  }
+}
