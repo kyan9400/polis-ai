@@ -123,3 +123,31 @@ input::file-selector-button {
     margin-top: 12px;
   }
 }
+.recognition {
+  padding: 14px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  border-left: 3px solid var(--teal);
+  background: #f5faf9;
+}
+.recognition button {
+  margin: 4px 0 4px 10px;
+}
+.reading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  margin-top: 10px;
+}
+.reading > small {
+  width: 100%;
+}
+.reading b {
+  display: block;
+  font-size: 16px;
+  margin-top: 4px;
+}

@@ -8,6 +8,7 @@ import {
 } from "lucide";
 import { api, me } from "./access.js";
 import "./files.css";
+import {recognition} from "./recognition.js";
 const icon = (i) =>
   createElement(i, { width: 18, height: 18, "aria-hidden": "true" }).outerHTML;
 const names = {
@@ -54,7 +55,7 @@ export function collection(c, files, owner) {
           : "";
       return `<div class="file"><div class="filehead">${icon(FileText)}<b>${label(k)}</b><span class="flag ${status}">${info}</span>${writable ? action("upload:" + k, versions.length || files.examples.includes(k) ? "Заменить" : "Загрузить", Upload) : ""}</div>
  ${pending ? '<p class="quarantine">Файл в карантине. После восстановления проверки загрузите его повторно.</p>' : ""}
- ${versions.length ? `<details ${versions.length === 1 ? "open" : ""}><summary>История версий · ${versions.length}</summary>${versions.map((v, i) => `<div class="version"><div><b>Версия ${v.seq} · ${i ? "Архивная" : "Текущая"}</b><small>${new Date(v.created_at).toLocaleString("ru-RU")} · ${v.mime.split("/")[1].toUpperCase()} · ${Math.ceil(v.bytes / 1000)} КБ · Страниц ${v.pages}</small></div>${action("download:" + k + ":" + v.seq, "Скачать", Download, "link")}</div>`).join("")}</details>` : ""}</div>`;
+ ${versions.length ? `<details ${versions.length === 1 ? "open" : ""}><summary>История версий · ${versions.length}</summary>${versions.map((v, i) => `<div class="version"><div><b>Версия ${v.seq} · ${i ? "Архивная" : "Текущая"}</b><small>${new Date(v.created_at).toLocaleString("ru-RU")} · ${v.mime.split("/")[1].toUpperCase()} · ${Math.ceil(v.bytes / 1000)} КБ · Страниц ${v.pages}</small></div>${action("download:" + k + ":" + v.seq, "Скачать", Download, "link")}</div>${recognition(v)}`).join("")}</details>` : ""}</div>`;
     })
     .join("");
   return `<div class="columns case attachments"><section class="panel"><h2>${icon(ClipboardCheck)} Документы дела</h2>${rows}${writable && extra ? '<div class="more">' + action("upload:" + extra, "Добавить приложение", Upload, "link") + "</div>" : ""}</section>

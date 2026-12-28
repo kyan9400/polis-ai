@@ -624,6 +624,7 @@ document.onclick = async (e) => {
     );
     return;
   }
+  if (a === "refreshFiles") return openCase(c.id, 0, true);
   if (a.startsWith("download:")) {
     const [, kind, seq] = a.split(":");
     try {

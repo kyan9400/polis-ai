@@ -21,7 +21,7 @@ const roles = {
 const app = document.querySelector("#app");
 const icon = (i) =>
   createElement(i, { width: 21, height: 21, "aria-hidden": "true" }).outerHTML;
-const safe = (x) =>
+export const safe = (x) =>
   String(x)
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
