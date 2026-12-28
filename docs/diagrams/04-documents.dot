@@ -1,0 +1,21 @@
+digraph G {graph [bgcolor="white",nodesep=.24,ranksep=.42,pad=.12]; node [shape=box,style="filled,rounded",fillcolor="#E2F2EE",color="#47827A",fontname="Arial",fontsize=16,margin=".16,.10"]; edge [color="#496075",fontcolor="#304961",fontname="Arial",fontsize=13,arrowsize=.75,arrowhead=crow];
+0 [label="Подразделения\ndepartments"];
+1 [label="Сотрудники\nusers"];
+2 [label="Роли\nmemberships"];
+3 [label="Дела\nclaims",fillcolor="#126459",fontcolor=white];
+4 [label="Документы\ndocuments"];
+5 [label="Версии\nversions"];
+6 [label="Поля\nfields"];
+7 [label="Правки\ncorrections"];
+8 [label="Фрагменты\nchunks"];
+0->2 [label=""];
+1->2 [label=""];
+2->3 [label="Исполнитель"];
+2->3 [label="Эксперт",style=dashed];
+3->4 [label=""];
+4->5 [label=""];
+5->6 [label=""];
+5->8 [label=""];
+6->7 [label=""];
+1->7 [label="Автор"];
+}
