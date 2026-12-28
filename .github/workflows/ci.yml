@@ -55,6 +55,7 @@ jobs:
           timeout 600 bash -c 'until docker compose exec -T scanner clamdcheck.sh; do sleep 8; done'
           uv run --locked python -m checks.documents
           uv run --locked python -m checks.recognition
+          uv run --locked python -m checks.verification
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -68,6 +69,7 @@ jobs:
           npm run build
           node files.test.mjs
           node recognition.test.mjs
+          POLIS_VERIFY=1 node recognition.test.mjs
           POLIS_WRITE_TEST=1 npm test
       - name: Проверка образов на критические уязвимости
         run: |

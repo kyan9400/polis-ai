@@ -19,18 +19,22 @@ try {
   page.on("pageerror", (e) => errors.push(e.message));
   page.setDefaultTimeout(120000);
   await page.goto(server.resolvedUrls.local[0]);
-  await page.fill("[name=login]", "operator");
+  const review = process.env.POLIS_VERIFY === "1";
+  const login = review ? "second" : "operator";
+  await page.fill("[name=login]", login);
   await page.fill(
     "[name=password]",
-    JSON.parse(readFileSync("../../.secrets/accounts.json", "utf8")).operator,
+    JSON.parse(readFileSync("../../.secrets/accounts.json", "utf8"))[login],
   );
   const response = page.waitForResponse((r) => r.url().endsWith("/claims"));
   await page.click("#signin .primary");
   const cases = await (await response).json();
-  const item = cases.find(
-    (c) =>
-      c.name === "Учебная Сверка" && c.docs === 1 && c.assigned === "second",
-  );
+  const item = cases
+    .reverse()
+    .find(
+      (c) =>
+        c.name === "Учебная Сверка" && c.docs === 1 && c.assigned === "second",
+    );
   assert(item);
   await page.waitForSelector("#search input");
   await page.fill("#search input", item.id);
@@ -44,6 +48,40 @@ try {
     .filter({ hasText: "15.12.2026" })
     .first()
     .waitFor();
+  if (review) {
+    await page
+      .locator(".verification")
+      .getByText("Полис · документ отсутствует")
+      .waitFor();
+    if (await page.locator(".reviews summary").count()) {
+      await page.locator(".reviews summary").click();
+      await page.locator(".proof button").first().click();
+    } else await page.locator(".reading button").first().click();
+    await page.fill(
+      '#action [name="reason"]',
+      "Проверено по оригиналу заявления",
+    );
+    await page.click("#action button");
+    await page.waitForSelector("#action", { state: "hidden" });
+    for (
+      let i = 0;
+      i < 15 && (await page.locator(".verification [role=status]").count());
+      i++
+    ) {
+      const loaded = page.waitForResponse((r) =>
+        r.url().endsWith("/documents"),
+      );
+      await page.click('[data-a="refreshFiles"]');
+      await loaded;
+      await page.waitForTimeout(600);
+    }
+    await page
+      .locator(".verification")
+      .getByText("Полис · документ отсутствует")
+      .waitFor();
+    await page.waitForSelector("#toast:empty", { state: "attached" });
+    assert((await page.locator(".reading .accepted").count()) >= 1);
+  }
   await page.evaluate(() => document.fonts.ready);
   for (const width of [1440, 390, 768, 1024]) {
     await page.setViewportSize({ width, height: 940 });
@@ -52,8 +90,15 @@ try {
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     );
+    if (review)
+      assert(
+        await page
+          .locator(".issue")
+          .first()
+          .evaluate((x) => x.offsetHeight < 170),
+      );
     await page.screenshot({
-      path: "screens/ocr" + width + ".png",
+      path: (review ? "screens/verification" : "screens/ocr") + width + ".png",
       fullPage: true,
     });
     console.log("Карточка с распознанной датой", width);
