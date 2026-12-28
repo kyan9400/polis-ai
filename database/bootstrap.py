@@ -62,6 +62,9 @@ def prepare_documents() -> None:
             db.execute("GRANT EXECUTE ON FUNCTION polis.monitoring_day() TO polis_metrics")
         db.execute("GRANT SELECT ON public.alembic_version TO polis_api")
         db.execute(sql.SQL("ALTER ROLE polis_ocr PASSWORD {}").format(sql.Literal(secret("ocr"))))
+        db.execute(
+            sql.SQL("ALTER ROLE polis_relay PASSWORD {}").format(sql.Literal(secret("relay")))
+        )
         prepare(db)
     print("Схема и роль проверки готовы.")
     wait(storage, "MinIO")

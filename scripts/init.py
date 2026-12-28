@@ -17,6 +17,8 @@ for name in (
     "ocr_key",
     "grafana",
     "metrics",
+    "relay",
+    "hook_key",
 ):
     path = root / name
     if not path.exists():

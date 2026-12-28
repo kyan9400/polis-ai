@@ -101,7 +101,7 @@ services:
     <<: *app
     image: polis-tools:dev
     build: {context: ., target: tools}
-    secrets: [admin, reader, storage, web, accounts, files_key, ocr, ocr_key]
+    secrets: [admin, reader, storage, web, accounts, files_key, ocr, ocr_key, relay]
     depends_on:
       db: {condition: service_healthy}
       kafka: {condition: service_healthy}
@@ -151,4 +151,6 @@ secrets:
   accounts: {file: .secrets/accounts.json}
   ocr: {file: .secrets/ocr}
   ocr_key: {file: .secrets/ocr_key}
+  relay: {file: .secrets/relay}
+  hook_key: {file: .secrets/hook_key}
   files_key: {file: .secrets/files_key}
