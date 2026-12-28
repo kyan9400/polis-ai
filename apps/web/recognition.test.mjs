@@ -20,7 +20,8 @@ try {
   page.setDefaultTimeout(120000);
   await page.goto(server.resolvedUrls.local[0]);
   const review = process.env.POLIS_VERIFY === "1";
-  const login = review ? "second" : "operator";
+  const assistant = process.env.POLIS_ASSISTANT === "1";
+  const login = review || assistant ? "second" : "operator";
   await page.fill("[name=login]", login);
   await page.fill(
     "[name=password]",
@@ -48,6 +49,22 @@ try {
     .filter({ hasText: "15.12.2026" })
     .first()
     .waitFor();
+  if (assistant) {
+    await page.fill("#question", "Когда произошла авария?");
+    await page.press("#question", "Enter");
+    await page.locator(".citation").first().waitFor();
+    assert.match(await page.innerText(".answer"), /15.12.2026/);
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      page.locator(".citation button").first().click(),
+    ]);
+    assert.match(download.suggestedFilename(), /версия 1/);
+    await page.locator(".assistant [data-a=draft]").click();
+    const draft = await page.inputValue("#action textarea");
+    assert.match(draft, /Страховой полис/);
+    assert(!draft.toLowerCase().includes("заявление"));
+    await page.press("#action textarea", "Escape");
+  }
   if (review) {
     await page
       .locator(".verification")
@@ -98,7 +115,14 @@ try {
           .evaluate((x) => x.offsetHeight < 170),
       );
     await page.screenshot({
-      path: (review ? "screens/verification" : "screens/ocr") + width + ".png",
+      path:
+        (assistant
+          ? "screens/assistant"
+          : review
+            ? "screens/verification"
+            : "screens/ocr") +
+        width +
+        ".png",
       fullPage: true,
     });
     console.log("Карточка с распознанной датой", width);

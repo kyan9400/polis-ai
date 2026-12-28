@@ -22,7 +22,7 @@ def run() -> None:
     with psycopg.connect(
         host="db", dbname="polis", user="polis_api", password=secret("reader")
     ) as conn:
-        assert conn.execute("select version_num from alembic_version").fetchone() == ("0005",)
+        assert conn.execute("select version_num from alembic_version").fetchone() == ("0006",)
         assert conn.execute("select has_schema_privilege('polis','USAGE')").fetchone() == (False,)
     token = str(uuid4())
     r = redis.Redis(host="redis", socket_timeout=5)

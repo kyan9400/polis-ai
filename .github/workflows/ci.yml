@@ -56,6 +56,7 @@ jobs:
           uv run --locked python -m checks.documents
           uv run --locked python -m checks.recognition
           uv run --locked python -m checks.verification
+          uv run --locked python -m checks.assistant
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -70,6 +71,7 @@ jobs:
           node files.test.mjs
           node recognition.test.mjs
           POLIS_VERIFY=1 node recognition.test.mjs
+          POLIS_ASSISTANT=1 node recognition.test.mjs
           POLIS_WRITE_TEST=1 npm test
       - name: Проверка образов на критические уязвимости
         run: |
