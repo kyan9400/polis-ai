@@ -37,7 +37,7 @@ def wait(probe: Callable[[], bool], name: str) -> None:
     raise RuntimeError(f"Сервис недоступен: {name}")
 
 
-def bootstrap() -> None:
+def prepare_documents() -> None:
     command.upgrade(Config("alembic.ini"), "head")
     with psycopg.connect(
         host="db", dbname="polis", user="postgres", password=secret("admin")
@@ -49,6 +49,7 @@ def bootstrap() -> None:
             sql.SQL("ALTER ROLE polis_api PASSWORD {}").format(sql.Literal(secret("reader")))
         )
         db.execute("GRANT SELECT ON public.alembic_version TO polis_api")
+        db.execute(sql.SQL("ALTER ROLE polis_ocr PASSWORD {}").format(sql.Literal(secret("ocr"))))
         prepare(db)
     print("Схема и роль проверки готовы.")
     wait(storage, "MinIO")
@@ -58,6 +59,10 @@ def bootstrap() -> None:
     client.set_bucket_versioning(BUCKET, VersioningConfig(ENABLED))
     provision(client)
     print("Хранилище с версиями готово.")
+
+
+def bootstrap() -> None:
+    prepare_documents()
     admin = AdminClient({"bootstrap.servers": "kafka:9092"})
     existing = admin.list_topics(timeout=20).topics
     for topic in (TOPIC, PROBE_TOPIC):
