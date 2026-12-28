@@ -8,6 +8,8 @@ from typing import Any
 
 from PIL import Image, ImageOps
 
+from apps.verification import classify
+
 Line = tuple[int, str, float | None]
 DATE = r"(\d{2}\.\d{2}\.\d{4})\b"
 RULES = {
@@ -101,4 +103,4 @@ def read(data: bytes, mime: str, pages: int) -> dict[str, Any]:
         words = tool(["tesseract", "stdin", "stdout", "-l", "rus+eng", "--psm", "6", "tsv"], image)
         lines.extend(tsv(words.decode(), page))
         methods.append("ocr")
-    return dict(parse(lines), methods=methods)
+    return dict(parse(lines), methods=methods, prediction=classify(lines))
