@@ -1,3 +1,4 @@
+import { assistantPanel, ask, showAnswer } from "./assistant.js";
 import { report, riskLevel, lookup } from "./verification.js";
 import {
   collection,
@@ -6,7 +7,6 @@ import {
   uploadFile,
   downloadFile,
   label,
-  missingText,
 } from "./files.js";
 let files = null,
   showFiles = false;
@@ -401,7 +401,8 @@ function detail() {
       `<div class="case-actions">${!c.managed ? btn("switchFiles", showFiles ? "К сверке" : "Документы", showFiles ? "outline" : "primary") : ""}${btn("history", icon(History) + "История", "outline")}</div>`,
     ) +
     (showFiles
-      ? (c.managed ? report(files) : "") + collection(c, files, staff[c.owner])
+      ? (c.managed ? assistantPanel(c) + report(files) : "") +
+        collection(c, files, staff[c.owner])
       : `${btn("jump", icon(ScanLine) + "К результатам проверки", "jump outline")}<div class="columns case">${viewer(c)}<section tabindex="-1" class="panel audit"><h2>${icon(Sparkles)}Проверка ИИ</h2><small>Учебная имитация · Правила № 1</small><p>Специалист · ${staff[c.owner]}</p>
 <div class="note ${risk(c) === 1 ? "warn" : ""}"><b>${c.uncertain ? "Сверьте дату ДТП" : risk(c) === 1 ? "Дата отличается от источника" : "Дата подтверждена"}</b><p>${c.date} · ${c.uncertain ? "Уверенность 72 %" : c.reason ? "Исправлено вручную" : "Уверенность 98 %"}</p>${btn("source", "Заявление, стр. 2" + icon(ArrowUpRight, 16), "link")}</div>
 <p>${btn("doc1", "Полис, стр. 1" + icon(ArrowUpRight, 16), "link")}<br>01.01.2026 — 31.12.2026</p>
@@ -475,6 +476,8 @@ document.onchange = (e) => {
 };
 document.onsubmit = (e) => {
   e.preventDefault();
+  if (e.target.id === "ask")
+    return showAnswer(claim, e.submitter?.value || "answer", e.target);
   if (e.target.id === "search") {
     reset();
     q = $("#search input").value.trim();
@@ -685,29 +688,35 @@ document.onclick = async (e) => {
         await change("edit", v.reason);
       },
     );
-  if (a === "draft" && c.docs < 3)
-    form(
+  if (a === "draft" && c.docs < 3) {
+    let text = c.draft;
+    if (!text && c.managed) {
+      try {
+        const data = await ask(c, "draft");
+        if (claim !== c) return;
+        if (!data.editable) return notify(data.text);
+        text = data.text;
+      } catch (e) {
+        return notify(e.message);
+      }
+    }
+    text ||=
+      "Здравствуйте! Для завершения первичной проверки обращения " +
+      c.id +
+      " просим приложить описание повреждений автомобиля. Заявление и полис уже получены.";
+    return form(
       "Черновик запроса",
-      '<label>Текст для проверки<textarea name="text" required rows="6">' +
-        esc(
-          c.draft ||
-            (c.managed
-              ? "Здравствуйте! Для проверки обращения " +
-                c.id +
-                " просим приложить следующие документы. " +
-                missingText(c) +
-                "."
-              : "Здравствуйте! Для завершения первичной проверки обращения " +
-                c.id +
-                " просим приложить описание повреждений автомобиля. Заявление и полис уже получены."),
-        ) +
-        "</textarea></label><small>Сообщение не отправляется.</small>",
+      '<label>Текст для проверки<textarea name="text" maxlength="2500" required rows="8">' +
+        esc(text) +
+        "</textarea></label><small>Проверьте текст. Сообщение не отправляется.</small>",
       "Сохранить черновик",
       async (v) => {
         if (!v.text.trim()) return "Заполните текст запроса.";
         await change("draft", v.text);
+        if (c.managed) await openCase(c.id, 0, true);
       },
     );
+  }
   if (a === "ready" && !risk(c)) {
     try {
       await change("ready");
