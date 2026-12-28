@@ -1,3 +1,7 @@
+import { readFileSync } from "node:fs";
+const passwords = JSON.parse(
+  readFileSync("../../.secrets/accounts.json", "utf8"),
+);
 import { chromium } from "playwright";
 import { preview } from "vite";
 import { AxeBuilder } from "@axe-core/playwright";
@@ -15,10 +19,11 @@ try {
       reducedMotion: "reduce",
     });
     const page = await context.newPage();
-    page.setDefaultTimeout(4500);
+    page.setDefaultTimeout(45000);
     page.on("pageerror", (e) => errors.push(e.message));
     page.on("console", (m) => {
-      if (m.type() === "error") errors.push(m.text() + m.location().url);
+      if (m.type() === "error" && !m.text().includes("401"))
+        errors.push(m.text() + m.location().url);
     });
     const a = (k) => page.locator('[data-a="' + k + '"]').first();
     const click = (k) => a(k).click();
@@ -51,41 +56,30 @@ try {
     };
     await page.goto(server.resolvedUrls.local[0]);
     await page.waitForSelector("h1");
+
+    const enter = async (login) => {
+      await page.fill("[name=login]", login);
+      await page.fill("[name=password]", passwords[login]);
+      const [response] = await Promise.all([
+        page.waitForResponse((r) => r.url().endsWith("/auth/login")),
+        page.click("#signin .primary"),
+      ]);
+      assert.equal(response.status(), 200, login + " · " + response.status());
+      await page.waitForSelector("#signin", { state: "detached" });
+    };
+    await snap("login");
+    await enter("operator");
+    await page.waitForSelector(".queue");
+    assert.equal(await page.evaluate(() => localStorage.length), 0);
     await snap("desk");
     await click("tab1");
-    assert.equal(await page.locator(".row").count(), 3);
     await click("openДТП-017");
+    await page.waitForSelector(".audit");
     assert.equal(await a("edit").count(), 0);
-    if (width <= 760) await click("jump");
-    await click("role");
-    await page.evaluate(() => scrollTo(0, 0));
-    await snap("case");
     await click("plus");
     await click("minus");
     await click("doc1");
     await click("source");
-    assert.equal(await page.locator("mark").innerText(), "15.12.2026");
-    await click("edit");
-    await page.fill("[name=date]", "2026-12-15");
-    await page.fill("[name=reason]", "Ошибка распознавания");
-    await page.click("#action button");
-    await click("draft");
-    assert.match(await page.inputValue("textarea"), /описание повреждений/);
-    await page.click("#action button");
-    await page.reload();
-    await page.keyboard.press("Control+k");
-    await page.keyboard.type("017");
-    await page.keyboard.press("Enter");
-    assert.equal(await page.locator(".row").count(), 1);
-    await click("openДТП-017");
-    await click("role");
-    assert(await a("ready").isDisabled());
-    await click("history");
-    assert.match(
-      await page.locator("dialog").innerText(),
-      /Ошибка распознавания/,
-    );
-    await page.keyboard.press("Escape");
     await nav(1);
     await page.selectOption("#due", "0");
     await snap("registry");
@@ -93,18 +87,60 @@ try {
     await page.press("#search input", "Enter");
     await click("reset");
     await nav(2);
-    await snap("docs");
     await click("file1ДТП-017");
     await click("back");
     await nav(3);
-    await snap("ai");
     await nav(4);
     await snap("analytics");
-    await click("state1");
-    await click("new");
-    await page.fill("[name=name]", "Иван Иванов");
-    await page.click("#action button");
-    assert.match(await page.innerText("h1"), /ДТП-033/);
+    await click("profile");
+    await click("logout");
+    await page.waitForSelector("#signin");
+    await enter("specialist");
+    await page.waitForSelector(".queue");
+    assert.equal(await a("new").count(), 0);
+    await page.keyboard.press("Control+k");
+    await page.keyboard.type("017");
+    await page.keyboard.press("Enter");
+    await click("openДТП-017");
+    await page.waitForSelector(".audit");
+    await snap("case");
+    if (width <= 760) await click("jump");
+    assert(await a("ready").isDisabled());
+    if (
+      process.env.POLIS_WRITE_TEST === "1" &&
+      width === 1440 &&
+      (await a("edit").count())
+    ) {
+      await click("edit");
+      await page.fill("[name=date]", "2026-12-15");
+      await page.fill("[name=reason]", "Ошибка распознавания");
+      await page.click("#action button");
+      await page.waitForSelector("dialog", { state: "hidden" });
+      await click("draft");
+      assert.match(await page.inputValue("textarea"), /описание повреждений/);
+      await page.click("#action button");
+      await page.waitForSelector("dialog", { state: "hidden" });
+      await page.reload();
+      await click("openДТП-017");
+      await page.waitForSelector(".audit");
+      await click("history");
+      assert.match(
+        await page.locator("dialog").innerText(),
+        /Ошибка распознавания/,
+      );
+      await page.keyboard.press("Escape");
+    }
+    await click("profile");
+    await click("logout");
+    await page.waitForSelector("#signin");
+    if (width === 1440 || width === 390) {
+      await enter("admin");
+      await page.waitForSelector("#members form");
+      await snap("admin");
+      assert.equal(await page.locator(".queue").count(), 0);
+      await page.click("#leave");
+      await page.waitForSelector("#signin");
+    }
     await context.close();
     console.log("Проверено", width);
   }

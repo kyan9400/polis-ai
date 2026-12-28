@@ -14,26 +14,6 @@ permissions:
   contents: read
 
 jobs:
-  web:
-    name: Интерфейс и сценарии оператора
-    runs-on: ubuntu-latest
-    timeout-minutes: 12
-    defaults:
-      run:
-        working-directory: apps/web
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: apps/web/package-lock.json
-      - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - run: npm run build
-      - run: npm test
   verify:
     name: Проверка кода и изолированного стенда
     runs-on: ubuntu-latest
@@ -70,6 +50,20 @@ jobs:
           docker compose cp database db:/tmp/
           docker compose exec -T db psql -X -U postgres -d polis -f /tmp/checks/database.sql
           docker compose run --rm --no-deps migrate python -m checks.smoke
+          docker compose exec -T db psql -X -U postgres -d polis -f /tmp/checks/access.sql
+          POLIS_TEST_REVOKE=1 uv run --locked python -m checks.access
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Вход и проверка прав в браузере
+        working-directory: apps/web
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run build
+          POLIS_WRITE_TEST=1 npm test
       - name: Проверка образов на критические уязвимости
         run: |
           for service in api tools; do
@@ -91,7 +85,7 @@ jobs:
         run: docker compose down -v
   release:
     name: Публикация по явному запросу
-    needs: [verify, web]
+    needs: verify
     if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
