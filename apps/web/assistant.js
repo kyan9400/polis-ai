@@ -46,6 +46,27 @@ export async function showAnswer(c, mode, form) {
  <button class="link" data-a="download:${safe(s.kind)}:${s.seq}">Скачать оригинал</button></div>`,
    )
    .join("")}`;
+    if (data.answer_id) {
+      const vote = document.createElement("div");
+      vote.className = "vote";
+      vote.innerHTML =
+        'Ответ полезен? <button class="outline" type="button" value="yes">Да</button><button class="outline" type="button" value="no">Нет</button>';
+      result.append(vote);
+      for (const b of vote.querySelectorAll("button"))
+        b.onclick = async () => {
+          vote.textContent = "Сохраняем…";
+          try {
+            await api(
+              "answers/" + encodeURIComponent(data.answer_id) + "/rating",
+              "POST",
+              { helpful: b.value === "yes" },
+            );
+            vote.textContent = "Оценка сохранена";
+          } catch (e) {
+            vote.textContent = e.message;
+          }
+        };
+    }
   } catch (e) {
     result.textContent = e.message;
   } finally {

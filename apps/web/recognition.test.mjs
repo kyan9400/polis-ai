@@ -54,6 +54,8 @@ try {
     await page.press("#question", "Enter");
     await page.locator(".citation").first().waitFor();
     assert.match(await page.innerText(".answer"), /15.12.2026/);
+    await page.locator(".vote button[value=yes]").click();
+    await page.getByText("Оценка сохранена").waitFor();
     const [download] = await Promise.all([
       page.waitForEvent("download"),
       page.locator(".citation button").first().click(),
