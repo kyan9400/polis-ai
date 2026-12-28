@@ -1,0 +1,55 @@
+services:
+  migrate:
+    secrets: [metrics]
+  exporter:
+    image: polis-api:dev
+    build: {context: ., target: api}
+    command: ["uvicorn","apps.metrics:app","--host","0.0.0.0","--port","9091","--no-access-log"]
+    secrets: [metrics]
+    networks: [default, metrics]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 192m
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+  prometheus:
+    image: prom/prometheus@sha256:efd719c99d83b060d9daefdcf00360461adf279f45ef5391f8d111892118753e
+    command: ["--config.file=/etc/prometheus/prometheus.yml","--storage.tsdb.path=/prometheus","--storage.tsdb.retention.time=15d","--storage.tsdb.retention.size=512MB"]
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - metrics-data:/prometheus
+    mem_limit: 384m
+    networks: [metrics]
+    depends_on: [exporter]
+  grafana:
+    image: grafana/grafana-oss@sha256:5dad0df181cb644a14e13617b913b261a54f7d4fd4510721dba420929f35bea2
+    ports: ["127.0.0.1:3413:3000"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_USERS_DEFAULT_LANGUAGE: ru-RU
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/polis/quality.json
+    secrets: [grafana]
+    volumes:
+      - ./monitoring/source.yml:/etc/grafana/provisioning/datasources/polis.yaml:ro
+      - ./monitoring/provider.yml:/etc/grafana/provisioning/dashboards/polis.yaml:ro
+      - ./monitoring/quality.json:/etc/polis/quality.json:ro
+      - graphs-data:/var/lib/grafana
+    networks: [metrics, console]
+    mem_limit: 512m
+    depends_on: [prometheus]
+networks:
+  metrics: {internal: true}
+  console: {}
+volumes:
+  metrics-data: {}
+  graphs-data: {}
+secrets:
+  metrics: {file: .secrets/metrics}
+  grafana: {file: .secrets/grafana}

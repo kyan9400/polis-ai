@@ -1,0 +1,13 @@
+groups:
+  - name: polis
+    rules:
+      - alert: PolisExporterDown
+        expr: up{job="polis"} == 0 or absent(up{job="polis"})
+        for: 3m
+        annotations:
+          summary: Метрики «Полиса» недоступны три минуты
+      - alert: PolisProcessingFailures
+        expr: polis_failed_24h / (polis_failed_24h + polis_done_24h) > 0.05 and (polis_failed_24h + polis_done_24h) >= 20
+        for: 5m
+        annotations:
+          summary: Более 5 % обработок за сутки завершились ошибкой
