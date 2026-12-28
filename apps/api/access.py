@@ -398,7 +398,10 @@ class Edit(Input):
 def correct(number: str, body: Edit, user: User) -> Row:
     user.require("specialist")
     row = find(user, number)
+    from apps.api.documents import record
+
     c: Row = row["sample"]
+    old_state = c.get("state")
     text = body.value.strip()
     if c.get("managed") and body.action != "draft":
         raise HTTPException(409, "Нужна новая проверка документов")
@@ -429,12 +432,18 @@ def correct(number: str, body: Edit, user: User) -> Row:
     ).fetchone()
     if not result:
         user.reject(409)
-    user.log(
-        {
-            "edit": "Исправление даты",
-            "draft": "Сохранение черновика",
-            "ready": "Проверка комплекта",
-        }[body.action],
-        row["id"],
-    )
+    action = {
+        "edit": "Исправление даты",
+        "draft": "Сохранение черновика",
+        "ready": "Проверка комплекта",
+    }[body.action]
+    if body.action == "edit" or old_state != c.get("state"):
+        record(
+            user,
+            dict(id=row["id"], revision=result["revision"]),
+            action,
+            "field.corrected" if body.action == "edit" else "claim.transitioned",
+        )
+    else:
+        user.log(action, row["id"])
     return dict(c, revision=result["revision"])

@@ -17,6 +17,7 @@ from apps.api.assistant import router as assistant
 from apps.api.documents import router as documents
 from apps.api.quality import router as quality
 from apps.api.settings import secret as secret
+from apps.api.workflow import router as workflow
 
 app = FastAPI(
     title="Полис", description="Проверка локального стенда", version="0.11.0", redoc_url=None
@@ -25,6 +26,7 @@ app.include_router(router)
 app.include_router(documents)
 app.include_router(assistant)
 app.include_router(quality)
+app.include_router(workflow)
 
 
 @app.exception_handler(psycopg.OperationalError)
